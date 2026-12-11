@@ -2,7 +2,12 @@ import { memo, useState } from "react";
 import { clsx } from "clsx";
 import { useMetricColorsVersion } from "@/hooks/useMetricColors";
 import { usePreferences } from "@/hooks/usePreferences";
-import type { HomepagePingDisplayLine } from "@/types/komari";
+import type { HomepagePingDisplayLine, NodeRouteInfo } from "@/types/komari";
+import {
+  formatRouteBadgeText,
+  resolvePingLineRouteEntry,
+  resolveRouteTagTone,
+} from "@/utils/routeProbe";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
 import { LatencyBars } from "./LatencyBars";
 import { QualityBars } from "./QualityBars";
@@ -23,11 +28,13 @@ const MultiPingMetricRow = memo(function MultiPingMetricRow({
   metric,
   density,
   redrawKey,
+  route,
 }: {
   line: HomepagePingDisplayLine;
   metric: MultiPingMetric;
   density: MultiPingStatusDensity;
   redrawKey: string;
+  route?: NodeRouteInfo | null;
 }) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const isLoading = line.loadState === "pending";
@@ -49,6 +56,9 @@ const MultiPingMetricRow = memo(function MultiPingMetricRow({
         : line.loss == null
           ? "—"
           : `${line.loss.toFixed(1)}%`;
+  const routeEntry = metric === "loss" ? resolvePingLineRouteEntry(route, line) : null;
+  const routeText = formatRouteBadgeText(routeEntry);
+  const routeTone = routeEntry ? resolveRouteTagTone(routeEntry.route) : null;
   const hoveredBucket =
     hoveredIndex == null ? null : (line.buckets[hoveredIndex] ?? null);
   const tooltip = hoveredBucket
@@ -72,18 +82,31 @@ const MultiPingMetricRow = memo(function MultiPingMetricRow({
     <div
       className="multi-ping-metric-row"
       data-load-state={line.loadState ?? "ready"}
-      title={`${line.taskName} · 延迟 ${latencyLabel} · 丢包 ${lossLabel}${
+      title={`${line.taskName}${routeText ? ` (${routeText})` : ""} · 延迟 ${latencyLabel} · 丢包 ${lossLabel}${
         staleError ? " · 刷新失败，显示上次数据" : ""
       }`}
     >
       <div
         className={clsx(
           "multi-ping-metric-head",
-          metric === "loss" && "is-value-only",
+          metric === "loss" && !routeText && "is-value-only",
         )}
       >
         {metric === "latency" && (
           <span className="multi-ping-name">{line.taskName}</span>
+        )}
+        {metric === "loss" && routeText && routeTone && (
+          <span
+            className="multi-ping-route-badge"
+            data-tag={routeTone}
+            title={
+              routeEntry?.inferred
+                ? `${routeEntry.route}（推测线路）`
+                : (routeEntry?.route ?? undefined)
+            }
+          >
+            {routeText}
+          </span>
         )}
         <strong
           className={clsx(
@@ -126,11 +149,13 @@ const MultiPingMetricColumn = memo(function MultiPingMetricColumn({
   metric,
   density,
   redrawKey,
+  route,
 }: {
   lines: HomepagePingDisplayLine[];
   metric: MultiPingMetric;
   density: MultiPingStatusDensity;
   redrawKey: string;
+  route?: NodeRouteInfo | null;
 }) {
   return (
     <div
@@ -144,6 +169,7 @@ const MultiPingMetricColumn = memo(function MultiPingMetricColumn({
           metric={metric}
           density={density}
           redrawKey={redrawKey}
+          route={route}
         />
       ))}
     </div>
@@ -153,19 +179,29 @@ const MultiPingMetricColumn = memo(function MultiPingMetricColumn({
 export const MultiPingStatus = memo(function MultiPingStatus({
   lines,
   density,
+  route,
   className,
 }: {
   lines: HomepagePingDisplayLine[];
   density: MultiPingStatusDensity;
+  route?: NodeRouteInfo | null;
   className?: string;
 }) {
   const { resolvedAppearance } = usePreferences();
   const colorsVersion = useMetricColorsVersion();
   const redrawKey = `${resolvedAppearance}:${colorsVersion}`;
+  const hasRouteBadges = Boolean(
+    route && lines.some((line) => formatRouteBadgeText(resolvePingLineRouteEntry(route, line))),
+  );
 
   return (
     <div
-      className={clsx("multi-ping-status", `is-${density}`, className)}
+      className={clsx(
+        "multi-ping-status",
+        `is-${density}`,
+        hasRouteBadges && "has-route-badges",
+        className,
+      )}
       role="group"
       aria-label="三网延迟与丢包"
     >
@@ -181,6 +217,7 @@ export const MultiPingStatus = memo(function MultiPingStatus({
           metric="loss"
           density={density}
           redrawKey={redrawKey}
+          route={route}
         />
       </div>
     </div>

@@ -373,6 +373,45 @@
   height: 19px;
 }
 
+/* 紧凑/多线路三网行右列小号回程线路胶囊，锁定双列头部等高以防光柱错位 */
+.multi-ping-status.has-route-badges .multi-ping-metric-head {
+  align-items: center;
+  min-height: 18px;
+}
+
+.multi-ping-status.is-compact.has-route-badges .multi-ping-metric-head {
+  min-height: 17px;
+}
+
+.multi-ping-route-badge {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  height: 18px;
+  padding: 0 5.5px;
+  border-radius: 5.5px;
+  border: 1px solid color-mix(in srgb, var(--tag-fg) 22%, transparent);
+  background: var(--tag-bg);
+  color: var(--tag-fg);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.multi-ping-status.is-compact .multi-ping-route-badge {
+  height: 16px;
+  padding: 0 4.5px;
+  border-radius: 5px;
+  font-size: 9px;
+}
+
 .tri-net-bar-wrap {
   position: relative;
   display: flex;

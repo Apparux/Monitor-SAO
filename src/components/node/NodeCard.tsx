@@ -215,6 +215,7 @@ export const NodeCard = memo(function NodeCard({
             <MultiPingStatus
               lines={homepagePingLines}
               density="large"
+              route={showRouteBadges ? route : null}
               className="card-metric-section layered-multi-ping"
             />
           ) : (
@@ -306,6 +307,7 @@ export const NodeCard = memo(function NodeCard({
             <MultiPingStatus
               lines={homepagePingLines}
               density="large"
+              route={showRouteBadges ? route : null}
               className="card-metric-section"
             />
           ) : (

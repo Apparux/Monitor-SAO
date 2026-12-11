@@ -852,6 +852,7 @@ export const CompactNodeCard = memo(function CompactNodeCard({
             <MultiPingStatus
               lines={homepagePingLines}
               density="compact"
+              route={showRouteBadges || showTriNetDetails ? route : null}
               className="compact-node-bottom layered-multi-ping"
             />
           ) : (
@@ -934,6 +935,7 @@ export const CompactNodeCard = memo(function CompactNodeCard({
         <MultiPingStatus
           lines={homepagePingLines}
           density="compact"
+          route={showRouteBadges || showTriNetDetails ? route : null}
           className="compact-node-bottom"
         />
       ) : (

@@ -160,6 +160,24 @@ export function getRouteEntry(
 }
 
 /**
+ * 为单条 Ping 任务行匹配对应的回程线路结果（优先使用显式 carrier/family，空则按任务名回退）。
+ */
+export function resolvePingLineRouteEntry(
+  route: NodeRouteInfo | null | undefined,
+  line: Pick<HomepagePingLine, "carrier" | "family" | "taskName">,
+): NodeRouteEntry | null {
+  if (!route) return null;
+  const carrier = isRouteCarrier(line.carrier)
+    ? line.carrier
+    : inferPingCarrierFromName(line.taskName);
+  if (!carrier) return null;
+  const family = isRouteFamily(line.family)
+    ? line.family
+    : inferPingFamilyFromName(line.taskName);
+  return getRouteEntry(route, carrier, family);
+}
+
+/**
  * 格式化回程检测时间为 `MM/DD HH:mm`（本地时区）。
  * 兼容秒级时间戳与毫秒级时间戳。
  */

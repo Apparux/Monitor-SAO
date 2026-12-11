@@ -3,6 +3,7 @@ import {
   formatRouteBadgeText,
   formatRouteTestedAt,
   matchTriNetPingLines,
+  resolvePingLineRouteEntry,
   resolveRouteRegion,
   resolveRouteTagTone,
   resolveTriNetRowLabel,
@@ -104,6 +105,55 @@ describe("routeProbe utilities", () => {
     expect(matched.get("cu:v6")?.taskId).toBe(4);
     expect(matched.get("ct:v6")).toBeUndefined();
     expect(matched.get("cm:v4")).toBeUndefined();
+  });
+
+  it("resolves route entry for individual ping lines using explicit carrier/family or name fallback", () => {
+    const route = {
+      tested_at: 1765359000,
+      region: "福建",
+      pending: false,
+      can_retest: true,
+      v4: {
+        ct: { route: "CN2 GIA", inferred: true },
+        cu: { route: "9929", inferred: false },
+        cm: { route: "CMIN2", inferred: false },
+      },
+      v6: {
+        ct: { route: "163", inferred: false },
+        cu: { route: "4837", inferred: true },
+        cm: { route: "CMI", inferred: false },
+      },
+    };
+
+    expect(
+      resolvePingLineRouteEntry(route, {
+        taskName: "自定义A",
+        carrier: "ct",
+        family: "v4",
+      }),
+    ).toEqual({ route: "CN2 GIA", inferred: true });
+    expect(
+      resolvePingLineRouteEntry(route, {
+        taskName: "福建联通",
+        carrier: null,
+        family: null,
+      }),
+    ).toEqual({ route: "9929", inferred: false });
+    expect(
+      resolvePingLineRouteEntry(route, {
+        taskName: "福建联通V6",
+        carrier: null,
+        family: null,
+      }),
+    ).toEqual({ route: "4837", inferred: true });
+    expect(
+      resolvePingLineRouteEntry(route, {
+        taskName: "未知任务",
+        carrier: null,
+        family: null,
+      }),
+    ).toBeNull();
+    expect(resolvePingLineRouteEntry(null, { taskName: "福建电信" })).toBeNull();
   });
 
   it("formats tested_at timestamp as MM/DD HH:mm", () => {
