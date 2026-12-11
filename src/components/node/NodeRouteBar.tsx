@@ -66,37 +66,41 @@ export const NodeRouteBar = memo(function NodeRouteBar({
       data-pending={isPending ? "true" : "false"}
     >
       <div className="route-capsule-bar" role="group" aria-label="三网回程线路">
-        {families.length > 0 && (
+        {hasBothFamilies && (
           <div
-            className={clsx(
-              "route-family-switch",
-              hasBothFamilies && "is-dual",
-            )}
-            role={hasBothFamilies && interactive ? "tablist" : undefined}
+            className="route-family-switch is-dual"
+            role={interactive ? "tablist" : undefined}
             aria-label="IP 协议族"
           >
-            {hasBothFamilies && interactive ? (
-              (["v4", "v6"] as const).map((fam) => {
-                const active = activeFamily === fam;
-                return (
-                  <button
-                    key={fam}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-active={active ? "true" : "false"}
-                    className="route-family-btn"
-                    onClick={(event) => handleFamilyPick(event, fam)}
-                  >
-                    {fam.toUpperCase()}
-                  </button>
-                );
-              })
-            ) : (
-              <span className="route-family-static">
-                {activeFamily.toUpperCase()}
-              </span>
-            )}
+            {interactive
+              ? (["v4", "v6"] as const).map((fam) => {
+                  const active = activeFamily === fam;
+                  return (
+                    <button
+                      key={fam}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-active={active ? "true" : "false"}
+                      className="route-family-btn"
+                      onClick={(event) => handleFamilyPick(event, fam)}
+                    >
+                      {fam.toUpperCase()}
+                    </button>
+                  );
+                })
+              : (["v4", "v6"] as const).map((fam) => {
+                  const active = activeFamily === fam;
+                  return (
+                    <span
+                      key={fam}
+                      data-active={active ? "true" : "false"}
+                      className="route-family-static"
+                    >
+                      {fam.toUpperCase()}
+                    </span>
+                  );
+                })}
           </div>
         )}
 

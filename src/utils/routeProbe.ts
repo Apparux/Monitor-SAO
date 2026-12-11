@@ -142,11 +142,16 @@ export function sanitizeNodeTags(raw: unknown): string[] {
   return result;
 }
 
+function hasRouteFamilyEntries(familyMap: NodeRouteFamilyMap | null | undefined): boolean {
+  if (!familyMap) return false;
+  return ROUTE_CARRIERS.some((carrier) => Boolean(familyMap[carrier]?.route?.trim()));
+}
+
 export function getAvailableRouteFamilies(route: NodeRouteInfo | null | undefined): RouteFamily[] {
   if (!route) return [];
   const families: RouteFamily[] = [];
-  if (route.v4 != null) families.push("v4");
-  if (route.v6 != null) families.push("v6");
+  if (hasRouteFamilyEntries(route.v4)) families.push("v4");
+  if (hasRouteFamilyEntries(route.v6)) families.push("v6");
   return families;
 }
 

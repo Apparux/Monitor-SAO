@@ -80,14 +80,14 @@
 }
 
 .route-family-btn[data-active="true"],
-.route-family-static {
+.route-family-static[data-active="true"] {
   background: var(--surface);
   color: var(--text-primary);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-appearance="dark"] .route-family-btn[data-active="true"],
-:root[data-appearance="dark"] .route-family-static {
+:root[data-appearance="dark"] .route-family-static[data-active="true"] {
   background: rgba(255, 255, 255, 0.12);
   color: var(--text-primary);
   box-shadow: none;

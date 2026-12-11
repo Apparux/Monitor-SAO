@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatRouteBadgeText,
   formatRouteTestedAt,
+  getAvailableRouteFamilies,
   matchTriNetPingLines,
   resolvePingLineRouteEntry,
   resolveRouteRegion,
@@ -49,6 +50,57 @@ describe("routeProbe utilities", () => {
     expect(formatRouteBadgeText({ route: "CN2 GIA", inferred: true })).toBe("CN2 GIA*");
     expect(formatRouteBadgeText({ route: "9929", inferred: false })).toBe("9929");
     expect(formatRouteBadgeText({ route: null, inferred: false })).toBeNull();
+  });
+
+  it("reports available route families only when non-empty route entries exist", () => {
+    const v4Map = {
+      ct: { route: "CN2 GIA", inferred: false },
+      cu: { route: "9929", inferred: false },
+      cm: { route: "CMIN2", inferred: false },
+    };
+    const v6Map = {
+      ct: { route: "163", inferred: false },
+      cu: { route: "4837", inferred: false },
+      cm: { route: "CMI", inferred: false },
+    };
+
+    expect(getAvailableRouteFamilies(null)).toEqual([]);
+    expect(
+      getAvailableRouteFamilies({
+        tested_at: 1,
+        pending: false,
+        can_retest: false,
+        v4: v4Map,
+        v6: null,
+      }),
+    ).toEqual(["v4"]);
+    expect(
+      getAvailableRouteFamilies({
+        tested_at: 1,
+        pending: false,
+        can_retest: false,
+        v4: null,
+        v6: v6Map,
+      }),
+    ).toEqual(["v6"]);
+    expect(
+      getAvailableRouteFamilies({
+        tested_at: 1,
+        pending: false,
+        can_retest: false,
+        v4: v4Map,
+        v6: v6Map,
+      }),
+    ).toEqual(["v4", "v6"]);
+    expect(
+      getAvailableRouteFamilies({
+        tested_at: 1,
+        pending: false,
+        can_retest: false,
+        v4: v4Map,
+        v6: { ct: { route: null, inferred: false } },
+      }),
+    ).toEqual(["v4"]);
   });
 
   it("defaults region to 福建 and uses matched task name when present (T04)", () => {
