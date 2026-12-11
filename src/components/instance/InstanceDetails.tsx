@@ -2,7 +2,10 @@ import { useEffect, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { useNodeMeta, useNodeMetrics } from "@/hooks/useNode";
 import { useMinuteClock } from "@/hooks/useClock";
+import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { useTodayTrafficStats } from "@/hooks/useTodayTrafficStats";
+import { IpStackBadges } from "@/components/node/IpStackBadges";
+import { NodeRouteBar } from "@/components/node/NodeRouteBar";
 import { InstanceSwitcher } from "./InstanceSwitcher";
 import {
   formatTodayPeakValue,
@@ -33,6 +36,7 @@ export function InstanceDetails({
   const now = useMinuteClock();
   const meta = useNodeMeta(uuid);
   const metrics = useNodeMetrics(uuid);
+  const themeSettings = useThemeSettings();
   const trafficQuery = useTodayTrafficStats([uuid], now, "summary");
   const todayStat = trafficQuery.data?.rows.find((row) => row.uuid === uuid);
   const isReady = Boolean(meta && metrics);
@@ -65,6 +69,10 @@ export function InstanceDetails({
     : null;
   const trimmedName = meta.name?.trim();
   const panelTitle = trimmedName ? `${trimmedName} 信息` : "实例信息";
+  const nodeTags = themeSettings.showNodeTags ? (meta.node_tags ?? []) : [];
+  const showV4 = themeSettings.showIpStack && (meta.has_ipv4 ?? Boolean(meta.ipv4));
+  const showV6 = themeSettings.showIpStack && (meta.has_ipv6 ?? Boolean(meta.ipv6));
+  const showRouteBar = themeSettings.showRouteBadges && Boolean(meta.route);
 
   return (
     <InstancePanel
@@ -76,6 +84,23 @@ export function InstanceDetails({
           : `节点当前离线${offlineDuration ? `（${offlineDuration}）` : ""}，以下展示最近一次上报的缓存数据。`
       }
     >
+      {(nodeTags.length > 0 || showV4 || showV6 || showRouteBar) && (
+        <div className="instance-route-summary">
+          {(nodeTags.length > 0 || showV4 || showV6) && (
+            <div className="instance-badge-row">
+              {nodeTags.map((tag, index) => (
+                <span key={`${tag}-${index}`} className="node-tag-pill" data-tag="gray">
+                  {tag}
+                </span>
+              ))}
+              <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
+            </div>
+          )}
+          {showRouteBar && (
+            <NodeRouteBar uuid={uuid} route={meta.route} density="large" />
+          )}
+        </div>
+      )}
       <div className="instance-info-groups">
         <div className="instance-info-group">
           <div className="instance-info-group-title">系统</div>

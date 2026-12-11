@@ -4,6 +4,8 @@ import {
   ArrowDown,
   ArrowUp,
   Calendar,
+  ChevronDown,
+  ChevronUp,
   CircleDollarSign,
   Clock3,
   Cpu,
@@ -39,6 +41,8 @@ import {
 } from "./nodeCardShared";
 import { formatCompactOfflineDuration } from "@/utils/format";
 import { IpStackBadges } from "./IpStackBadges";
+import { NodeRouteBar } from "./NodeRouteBar";
+import { NodeTriNetDetails } from "./NodeTriNetDetails";
 import { NodeTodayTrafficPopover } from "./NodeTodayTrafficPopover";
 import type {
   NodeInfo,
@@ -367,30 +371,57 @@ function CompactNodeHeader({
 
 function CompactNodeChips({
   subtitle,
+  nodeTags,
   tags,
-  ipv4,
-  ipv6,
+  hasIpv4,
+  hasIpv6,
+  showNodeTags,
+  showIpStack,
 }: {
   subtitle: string;
+  nodeTags: string[];
   tags: CompactTag[];
-  ipv4?: string | null;
-  ipv6?: string | null;
+  hasIpv4: boolean;
+  hasIpv6: boolean;
+  showNodeTags: boolean;
+  showIpStack: boolean;
 }) {
-  // 完整 tag 列表挂在 lane 的 tooltip 上;chip 不带自己的 title,hover 会穿透到 lane 上 ——
-  // 被裁剪 lane 折行挤出去的 tag 就靠这个保持可见,不用显示"+N"角标。
-  const tagTitle = joinTagTitle(tags);
+  // 节点自定义 tags 按约定在 V4/V6 左侧展示为灰色胶囊（对照截图 1）
+  const tagLowerSet = new Set(nodeTags.map((t) => t.toLowerCase()));
+  const showSubtitle = Boolean(subtitle && !tagLowerSet.has(subtitle.toLowerCase()));
+  const extraTags = showNodeTags && nodeTags.length === 0 ? tags : [];
+  const tagTitle = joinTagTitle(
+    nodeTags.length > 0
+      ? nodeTags.map((label) => ({ label, color: "gray" }))
+      : extraTags,
+  );
+  const showV4 = showIpStack && hasIpv4;
+  const showV6 = showIpStack && hasIpv6;
+  const hasTags = showNodeTags && (nodeTags.length > 0 || extraTags.length > 0);
+  if (!showSubtitle && !showV4 && !showV6 && !hasTags) return null;
 
   return (
     <div className="compact-node-chip-row">
-      {subtitle && (
+      {showNodeTags &&
+        nodeTags.map((tag, index) => (
+          <span
+            key={`${tag}-${index}`}
+            className="node-tag-pill"
+            data-tag="gray"
+            title={tagTitle}
+          >
+            {tag}
+          </span>
+        ))}
+      {showSubtitle && (
         <span className="compact-node-subtitle" title={subtitle}>
           {subtitle}
         </span>
       )}
-      <IpStackBadges ipv4={ipv4} ipv6={ipv6} />
-      {tags.length > 0 && (
+      <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
+      {extraTags.length > 0 && (
         <div className="compact-node-tag-lane" title={tagTitle}>
-          {tags.map((tag, index) => (
+          {extraTags.map((tag, index) => (
             <span
               key={`${tag.label}-${index}`}
               className="compact-node-tag"
@@ -701,7 +732,9 @@ export const CompactNodeCard = memo(function CompactNodeCard({
   const model = useNodeCardModel(uuid, {
     pingBucketCount: HEALTH_BAR_COUNT,
     includeMultiPing: true,
+    includeTriNet: true,
   });
+  const [triNetExpanded, setTriNetExpanded] = useState(false);
   const themeSettings = useThemeSettings();
   const trafficHeatSpectrum = useMemo(
     () => buildTrafficHeatSpectrum(themeSettings.trafficSpectrumColors),
@@ -719,6 +752,11 @@ export const CompactNodeCard = memo(function CompactNodeCard({
     ping,
     pingBuckets,
     homepagePingLines,
+    allPingLines,
+    nodeTags,
+    hasIpv4,
+    hasIpv6,
+    route,
     footerTags,
     subtitle,
     compactRenewalPrice,
@@ -740,6 +778,10 @@ export const CompactNodeCard = memo(function CompactNodeCard({
   const showBilling = themeSettings.isReady && themeSettings.compactShowBilling;
   const showUptime = themeSettings.isReady && themeSettings.compactShowUptime;
   const showConnections = themeSettings.isReady && themeSettings.showConnections;
+  const showNodeTags = themeSettings.showNodeTags;
+  const showIpStack = themeSettings.showIpStack;
+  const showRouteBadges = themeSettings.showRouteBadges;
+  const showTriNetDetails = themeSettings.showTriNetDetails;
 
   // 开关关闭时跳过；离线时显示根据 hub 时钟或上报差值计算的离线时长。
   const uptimeLabel = showUptime
@@ -764,7 +806,18 @@ export const CompactNodeCard = memo(function CompactNodeCard({
             osName={osName}
             showTodayTraffic={showTodayTraffic}
           />
-          <CompactNodeChips subtitle={subtitle} tags={footerTags} ipv4={node.ipv4} ipv6={node.ipv6} />
+          <CompactNodeChips
+            subtitle={subtitle}
+            nodeTags={nodeTags}
+            tags={footerTags}
+            hasIpv4={hasIpv4}
+            hasIpv6={hasIpv6}
+            showNodeTags={showNodeTags}
+            showIpStack={showIpStack}
+          />
+          {showRouteBadges && route && (
+            <NodeRouteBar uuid={node.uuid} route={route} density="compact" />
+          )}
           <CompactNodeVitals node={node} loadFraction={loadFraction} />
           <CompactNodeInfoStrip
             node={node}
@@ -787,7 +840,15 @@ export const CompactNodeCard = memo(function CompactNodeCard({
         </div>
 
         <div className="server-card-layered-bottom">
-          {homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
+          {showTriNetDetails && triNetExpanded ? (
+            <NodeTriNetDetails
+              uuid={node.uuid}
+              route={route}
+              pingLines={allPingLines}
+              density="compact"
+              className="layered-tri-net"
+            />
+          ) : homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
             <MultiPingStatus
               lines={homepagePingLines}
               density="compact"
@@ -804,6 +865,17 @@ export const CompactNodeCard = memo(function CompactNodeCard({
               pingError={pingError}
             />
           )}
+          {showTriNetDetails && (
+            <button
+              type="button"
+              className="tri-net-expand-toggle"
+              aria-expanded={triNetExpanded}
+              onClick={() => setTriNetExpanded((v) => !v)}
+            >
+              <span>{triNetExpanded ? "收起三网详情" : "展开三网详情"}</span>
+              {triNetExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+            </button>
+          )}
         </div>
       </article>
     );
@@ -819,7 +891,18 @@ export const CompactNodeCard = memo(function CompactNodeCard({
         osName={osName}
         showTodayTraffic={showTodayTraffic}
       />
-      <CompactNodeChips subtitle={subtitle} tags={footerTags} ipv4={node.ipv4} ipv6={node.ipv6} />
+      <CompactNodeChips
+        subtitle={subtitle}
+        nodeTags={nodeTags}
+        tags={footerTags}
+        hasIpv4={hasIpv4}
+        hasIpv6={hasIpv6}
+        showNodeTags={showNodeTags}
+        showIpStack={showIpStack}
+      />
+      {showRouteBadges && route && (
+        <NodeRouteBar uuid={node.uuid} route={route} density="compact" />
+      )}
       <CompactNodeVitals node={node} loadFraction={loadFraction} />
       <CompactNodeInfoStrip
         node={node}
@@ -839,7 +922,15 @@ export const CompactNodeCard = memo(function CompactNodeCard({
         uptimeLabel={uptimeLabel}
         trafficHeatSpectrum={trafficHeatSpectrum}
       />
-      {homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
+      {showTriNetDetails && triNetExpanded ? (
+        <NodeTriNetDetails
+          uuid={node.uuid}
+          route={route}
+          pingLines={allPingLines}
+          density="compact"
+          className="compact-tri-net-section"
+        />
+      ) : homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
         <MultiPingStatus
           lines={homepagePingLines}
           density="compact"
@@ -855,6 +946,17 @@ export const CompactNodeCard = memo(function CompactNodeCard({
           pingLoading={pingLoading}
           pingError={pingError}
         />
+      )}
+      {showTriNetDetails && (
+        <button
+          type="button"
+          className="tri-net-expand-toggle"
+          aria-expanded={triNetExpanded}
+          onClick={() => setTriNetExpanded((v) => !v)}
+        >
+          <span>{triNetExpanded ? "收起三网详情" : "展开三网详情"}</span>
+          {triNetExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+        </button>
       )}
     </article>
   );

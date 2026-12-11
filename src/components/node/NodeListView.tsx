@@ -1,5 +1,5 @@
 import { memo, useCallback, useState } from "react";
-import { ArrowDown, ArrowUp, CircleDollarSign } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, CircleDollarSign } from "lucide-react";
 import { clsx } from "clsx";
 import { Flag } from "@/components/ui/Flag";
 import { OsLogo } from "@/components/ui/OsLogo";
@@ -10,7 +10,10 @@ import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { formatBytes } from "@/utils/format";
 import { speedRateColor } from "@/utils/metricTone";
 import { CanvasStrip, fillRoundedRect, safeCanvasColor } from "./CanvasStrip";
+import { IpStackBadges } from "./IpStackBadges";
 import { LatencyBars } from "./LatencyBars";
+import { NodeRouteBar } from "./NodeRouteBar";
+import { NodeTriNetDetails } from "./NodeTriNetDetails";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
 import { formatOsLabel, joinTagTitle, nodeDetailLinkLabels } from "./nodeCardShared";
 import { formatHealthBucketTooltip } from "./pingBucketText";
@@ -232,7 +235,9 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
   const redrawKey = `${resolvedAppearance}:${colorsVersion}:${metricSignature}`;
   const model = useNodeCardModel(uuid, {
     pingBucketCount: LIST_PING_BUCKETS,
+    includeTriNet: true,
   });
+  const [expanded, setExpanded] = useState(false);
 
   if (!model.node) {
     return <div className="node-list-row is-loading" aria-busy />;
@@ -243,6 +248,11 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
     traffic,
     ping,
     pingBuckets,
+    allPingLines,
+    nodeTags,
+    hasIpv4,
+    hasIpv6,
+    route,
     footerTags,
     expire,
     expireColor,
@@ -255,6 +265,17 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
     isOffline,
     osName,
   } = model;
+  const showNodeTags = themeSettings.showNodeTags;
+  const showIpStack = themeSettings.showIpStack;
+  const showRouteBadges = themeSettings.showRouteBadges;
+  const showTriNetDetails = themeSettings.showTriNetDetails;
+  const displayTags = showNodeTags
+    ? nodeTags.length > 0
+      ? nodeTags.map((label) => ({ label, color: "gray" }))
+      : footerTags
+    : [];
+  const showV4 = showIpStack && hasIpv4;
+  const showV6 = showIpStack && hasIpv6;
   const listPingState = resolveListPingState(
     ping.loadState,
     hasRealHomepagePingBinding,
@@ -281,115 +302,146 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
   ].join("，");
 
   return (
-    <HomeInstanceLink
-      id={`node-card-${uuid}`}
-      uuid={uuid}
-      className={clsx("node-list-row", isOffline && "is-offline")}
-      title={detailLabels.title}
-      aria-label={rowLabel}
-    >
-      <div className="node-list-cell node-list-node">
-        <div className="node-list-node-text">
-          <div className="node-list-node-head">
-            <Flag region={node.region} size={14} />
-            <span className="node-list-name" title={node.name}>
-              {node.name}
-            </span>
-          </div>
-          {(renewalPrice || footerTags.length > 0) && (
-            <div className="node-list-chips" title={footerTags.length > 0 ? joinTagTitle(footerTags) : undefined}>
-              {renewalPrice && (
-                <span className="dstatus-price-chip">
-                  <CircleDollarSign size={12} strokeWidth={2.2} />
-                  {renewalPrice}
-                </span>
-              )}
-              {footerTags.map((tag, index) => (
-                <span
-                  key={`${tag.label}-${index}`}
-                  className="dstatus-tag-chip"
-                  data-tag={tag.color}
-                  style={{ background: "var(--tag-bg)", color: "var(--tag-fg)" }}
+    <div id={`node-card-${uuid}`} className={clsx("node-list-item", isOffline && "is-offline")}>
+      <div className={clsx("node-list-row", isOffline && "is-offline")}>
+        <div className="node-list-cell node-list-node">
+          <div className="node-list-node-text">
+            <div className="node-list-node-head">
+              <Flag region={node.region} size={14} />
+              <HomeInstanceLink
+                uuid={uuid}
+                className="node-list-name"
+                title={detailLabels.title}
+                aria-label={rowLabel}
+              >
+                {node.name}
+              </HomeInstanceLink>
+              {showTriNetDetails && (
+                <button
+                  type="button"
+                  className="node-list-expand-btn"
+                  aria-expanded={expanded}
+                  aria-label={expanded ? "收起三网详情" : "展开三网详情"}
+                  title={expanded ? "收起三网详情" : "展开三网详情"}
+                  onClick={() => setExpanded((v) => !v)}
                 >
-                  {tag.label}
-                </span>
-              ))}
+                  {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                </button>
+              )}
             </div>
-          )}
+            {(renewalPrice || displayTags.length > 0 || showV4 || showV6) && (
+              <div
+                className="node-list-chips"
+                title={displayTags.length > 0 ? joinTagTitle(displayTags) : undefined}
+              >
+                {displayTags.map((tag, index) => (
+                  <span
+                    key={`${tag.label}-${index}`}
+                    className="dstatus-tag-chip"
+                    data-tag={tag.color}
+                    style={{ background: "var(--tag-bg)", color: "var(--tag-fg)" }}
+                  >
+                    {tag.label}
+                  </span>
+                ))}
+                <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
+                {renewalPrice && (
+                  <span className="dstatus-price-chip">
+                    <CircleDollarSign size={12} strokeWidth={2.2} />
+                    {renewalPrice}
+                  </span>
+                )}
+              </div>
+            )}
+            {showRouteBadges && route && (
+              <NodeRouteBar uuid={node.uuid} route={route} density="list" />
+            )}
+          </div>
+        </div>
+
+        <div className="node-list-cell col-os">
+          <OsLogo value={node.os} size={16} />
+          <span className="node-list-os-name" title={node.os || osName}>
+            {formatOsLabel(osName, node.os)}
+          </span>
+        </div>
+
+        <div className="node-list-cell col-metric">
+          <ListGauge value={pctText(node.cpuPct)} fraction={node.cpuPct / 100} paint={metricColors.cpu} redrawKey={redrawKey} />
+        </div>
+        <div className="node-list-cell col-metric">
+          <ListGauge value={pctText(node.ramPct)} fraction={node.ramPct / 100} paint={metricColors.memory} redrawKey={redrawKey} />
+        </div>
+        <div className="node-list-cell col-metric">
+          <ListGauge value={pctText(node.diskPct)} fraction={node.diskPct / 100} paint={metricColors.disk} redrawKey={redrawKey} />
+        </div>
+
+        <div className="node-list-cell col-load">
+          <ListGauge
+            value={node.load1.toFixed(2)}
+            unit=""
+            fraction={loadFraction}
+            paint={metricColors.load}
+            redrawKey={redrawKey}
+          />
+        </div>
+
+        <div className="node-list-cell col-live node-list-stack">
+          <StackLine
+            icon={<ArrowUp size={11} strokeWidth={2.4} />}
+            value={upRate.value}
+            unit={upRate.unit}
+            color={speedRateColor(upRate.unit, metricColors)}
+          />
+          <StackLine
+            icon={<ArrowDown size={11} strokeWidth={2.4} />}
+            value={downRate.value}
+            unit={downRate.unit}
+            color={speedRateColor(downRate.unit, metricColors)}
+          />
+        </div>
+
+        <div
+          className="node-list-cell col-traffic"
+          title={`剩余 ${traffic.remainingLabel} · ${traffic.detail}`}
+        >
+          <div className="node-list-traffic-rows">
+            <StackLine icon={<ArrowUp size={11} strokeWidth={2.1} />} value={formatBytes(node.trafficUp, node.traffic_base)} />
+            <StackLine icon={<ArrowDown size={11} strokeWidth={2.1} />} value={formatBytes(node.trafficDown, node.traffic_base)} />
+          </div>
+          <span className="node-list-traffic-quota" style={{ color: traffic.color }}>
+            {usedPct}
+          </span>
+        </div>
+
+        <div className="node-list-cell col-net">
+          <ListLatency
+            latency={ping.lastValue}
+            loadState={ping.loadState}
+            hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+            pingIsAssigned={ping.isAssigned}
+            buckets={pingBuckets}
+            redrawKey={redrawKey}
+          />
+        </div>
+
+        <div className="node-list-cell col-life node-list-stack">
+          <StackLine value={uptime.value} unit={uptime.unit} color={metricColors.cpu} />
+          <StackLine value={expire.value} unit={expire.unit} color={expireColor} />
         </div>
       </div>
 
-      <div className="node-list-cell col-os">
-        <OsLogo value={node.os} size={16} />
-        <span className="node-list-os-name" title={node.os || osName}>
-          {formatOsLabel(osName, node.os)}
-        </span>
-      </div>
-
-      <div className="node-list-cell col-metric">
-        <ListGauge value={pctText(node.cpuPct)} fraction={node.cpuPct / 100} paint={metricColors.cpu} redrawKey={redrawKey} />
-      </div>
-      <div className="node-list-cell col-metric">
-        <ListGauge value={pctText(node.ramPct)} fraction={node.ramPct / 100} paint={metricColors.memory} redrawKey={redrawKey} />
-      </div>
-      <div className="node-list-cell col-metric">
-        <ListGauge value={pctText(node.diskPct)} fraction={node.diskPct / 100} paint={metricColors.disk} redrawKey={redrawKey} />
-      </div>
-
-      <div className="node-list-cell col-load">
-        <ListGauge
-          value={node.load1.toFixed(2)}
-          unit=""
-          fraction={loadFraction}
-          paint={metricColors.load}
-          redrawKey={redrawKey}
-        />
-      </div>
-
-      <div className="node-list-cell col-live node-list-stack">
-        <StackLine
-          icon={<ArrowUp size={11} strokeWidth={2.4} />}
-          value={upRate.value}
-          unit={upRate.unit}
-          color={speedRateColor(upRate.unit, metricColors)}
-        />
-        <StackLine
-          icon={<ArrowDown size={11} strokeWidth={2.4} />}
-          value={downRate.value}
-          unit={downRate.unit}
-          color={speedRateColor(downRate.unit, metricColors)}
-        />
-      </div>
-
-      <div
-        className="node-list-cell col-traffic"
-        title={`剩余 ${traffic.remainingLabel} · ${traffic.detail}`}
-      >
-        <div className="node-list-traffic-rows">
-          <StackLine icon={<ArrowUp size={11} strokeWidth={2.1} />} value={formatBytes(node.trafficUp, node.traffic_base)} />
-          <StackLine icon={<ArrowDown size={11} strokeWidth={2.1} />} value={formatBytes(node.trafficDown, node.traffic_base)} />
+      {showTriNetDetails && expanded && (
+        <div className="node-list-tri-net-drawer">
+          <NodeTriNetDetails
+            uuid={node.uuid}
+            route={route}
+            pingLines={allPingLines}
+            density="large"
+          />
         </div>
-        <span className="node-list-traffic-quota" style={{ color: traffic.color }}>
-          {usedPct}
-        </span>
-      </div>
-
-      <div className="node-list-cell col-net">
-        <ListLatency
-          latency={ping.lastValue}
-          loadState={ping.loadState}
-          hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-          pingIsAssigned={ping.isAssigned}
-          buckets={pingBuckets}
-          redrawKey={redrawKey}
-        />
-      </div>
-
-      <div className="node-list-cell col-life node-list-stack">
-        <StackLine value={uptime.value} unit={uptime.unit} color={metricColors.cpu} />
-        <StackLine value={expire.value} unit={expire.unit} color={expireColor} />
-      </div>
-    </HomeInstanceLink>
+      )}
+    </div>
   );
 });
 

@@ -2,6 +2,8 @@ import { memo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronUp,
   CircleDollarSign,
   Clock3,
   Cpu,
@@ -14,6 +16,8 @@ import { clsx } from "clsx";
 import { Flag } from "@/components/ui/Flag";
 import { OsLogo } from "@/components/ui/OsLogo";
 import { IpStackBadges } from "./IpStackBadges";
+import { NodeRouteBar } from "./NodeRouteBar";
+import { NodeTriNetDetails } from "./NodeTriNetDetails";
 import { NodeTodayTrafficPopover } from "./NodeTodayTrafficPopover";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
 import { useNodeCardModel } from "@/hooks/useNodeCardModel";
@@ -68,18 +72,31 @@ function MiniHeader({
 
 // 价格保底 chip 排最前；标签放不下时整枚隐藏，完整列表保留在 tooltip。
 function MiniChips({
+  nodeTags,
   tags,
   renewalPrice,
-  ipv4,
-  ipv6,
+  hasIpv4,
+  hasIpv6,
+  showNodeTags,
+  showIpStack,
 }: {
+  nodeTags: string[];
   tags: MiniTag[];
   renewalPrice: string | null;
-  ipv4?: string | null;
-  ipv6?: string | null;
+  hasIpv4: boolean;
+  hasIpv6: boolean;
+  showNodeTags: boolean;
+  showIpStack: boolean;
 }) {
-  if (!renewalPrice && tags.length === 0 && !ipv4 && !ipv6) return null;
-  const tagTitle = joinTagTitle(tags);
+  const showV4 = showIpStack && hasIpv4;
+  const showV6 = showIpStack && hasIpv6;
+  const displayTags: MiniTag[] = showNodeTags
+    ? nodeTags.length > 0
+      ? nodeTags.map((label) => ({ label, color: "gray" }))
+      : tags
+    : [];
+  if (!renewalPrice && displayTags.length === 0 && !showV4 && !showV6) return null;
+  const tagTitle = joinTagTitle(displayTags);
   return (
     <div className="mini-node-chip-row">
       {renewalPrice && (
@@ -88,16 +105,16 @@ function MiniChips({
           {renewalPrice}
         </span>
       )}
-      <IpStackBadges ipv4={ipv4} ipv6={ipv6} />
-      {tags.length > 0 && (
+      {displayTags.length > 0 && (
         <div className="mini-node-tag-lane" title={tagTitle}>
-          {tags.map((tag, index) => (
+          {displayTags.map((tag, index) => (
             <span key={`${tag.label}-${index}`} className="mini-node-tag" data-tag={tag.color}>
               {tag.label}
             </span>
           ))}
         </div>
       )}
+      <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
     </div>
   );
 }
@@ -401,7 +418,9 @@ export const MiniNodeCard = memo(function MiniNodeCard({
 }) {
   const model = useNodeCardModel(uuid, {
     pingBucketCount: HEALTH_BAR_COUNT,
+    includeTriNet: true,
   });
+  const [triNetExpanded, setTriNetExpanded] = useState(false);
   const themeSettings = useThemeSettings();
 
   if (!model.node) {
@@ -412,6 +431,11 @@ export const MiniNodeCard = memo(function MiniNodeCard({
     node,
     ping,
     pingBuckets,
+    allPingLines,
+    nodeTags,
+    hasIpv4,
+    hasIpv6,
+    route,
     footerTags,
     renewalPrice,
     loadFraction,
@@ -424,6 +448,10 @@ export const MiniNodeCard = memo(function MiniNodeCard({
     osName,
   } = model;
   const isLayered = themeSettings.serverCardTemplate === "layered";
+  const showNodeTags = themeSettings.showNodeTags;
+  const showIpStack = themeSettings.showIpStack;
+  const showRouteBadges = themeSettings.showRouteBadges;
+  const showTriNetDetails = themeSettings.showTriNetDetails;
 
   if (isLayered) {
     return (
@@ -437,18 +465,50 @@ export const MiniNodeCard = memo(function MiniNodeCard({
             osName={osName}
             showTodayTraffic={showTodayTraffic}
           />
-          <MiniChips tags={footerTags} renewalPrice={renewalPrice} ipv4={node.ipv4} ipv6={node.ipv6} />
+          <MiniChips
+            nodeTags={nodeTags}
+            tags={footerTags}
+            renewalPrice={renewalPrice}
+            hasIpv4={hasIpv4}
+            hasIpv6={hasIpv6}
+            showNodeTags={showNodeTags}
+            showIpStack={showIpStack}
+          />
+          {showRouteBadges && route && (
+            <NodeRouteBar uuid={node.uuid} route={route} density="mini" />
+          )}
           <MiniVitals node={node} loadFraction={loadFraction} />
           <MiniFlow node={node} upRate={upRate} downRate={downRate} />
         </div>
         <div className="server-card-layered-bottom">
-          <MiniHealth
-            ping={ping}
-            pingBuckets={pingBuckets}
-            hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-            pingLoading={pingLoading}
-            pingError={pingError}
-          />
+          {showTriNetDetails && triNetExpanded ? (
+            <NodeTriNetDetails
+              uuid={node.uuid}
+              route={route}
+              pingLines={allPingLines}
+              density="compact"
+              className="layered-tri-net"
+            />
+          ) : (
+            <MiniHealth
+              ping={ping}
+              pingBuckets={pingBuckets}
+              hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+              pingLoading={pingLoading}
+              pingError={pingError}
+            />
+          )}
+          {showTriNetDetails && (
+            <button
+              type="button"
+              className="tri-net-expand-toggle is-mini"
+              aria-expanded={triNetExpanded}
+              onClick={() => setTriNetExpanded((v) => !v)}
+            >
+              <span>{triNetExpanded ? "收起三网" : "三网详情"}</span>
+              {triNetExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+            </button>
+          )}
         </div>
       </article>
     );
@@ -464,16 +524,48 @@ export const MiniNodeCard = memo(function MiniNodeCard({
         osName={osName}
         showTodayTraffic={showTodayTraffic}
       />
-      <MiniChips tags={footerTags} renewalPrice={renewalPrice} ipv4={node.ipv4} ipv6={node.ipv6} />
+      <MiniChips
+        nodeTags={nodeTags}
+        tags={footerTags}
+        renewalPrice={renewalPrice}
+        hasIpv4={hasIpv4}
+        hasIpv6={hasIpv6}
+        showNodeTags={showNodeTags}
+        showIpStack={showIpStack}
+      />
+      {showRouteBadges && route && (
+        <NodeRouteBar uuid={node.uuid} route={route} density="mini" />
+      )}
       <MiniVitals node={node} loadFraction={loadFraction} />
       <MiniFlow node={node} upRate={upRate} downRate={downRate} />
-      <MiniHealth
-        ping={ping}
-        pingBuckets={pingBuckets}
-        hasRealHomepagePingBinding={hasRealHomepagePingBinding}
-        pingLoading={pingLoading}
-        pingError={pingError}
-      />
+      {showTriNetDetails && triNetExpanded ? (
+        <NodeTriNetDetails
+          uuid={node.uuid}
+          route={route}
+          pingLines={allPingLines}
+          density="compact"
+          className="compact-tri-net-section"
+        />
+      ) : (
+        <MiniHealth
+          ping={ping}
+          pingBuckets={pingBuckets}
+          hasRealHomepagePingBinding={hasRealHomepagePingBinding}
+          pingLoading={pingLoading}
+          pingError={pingError}
+        />
+      )}
+      {showTriNetDetails && (
+        <button
+          type="button"
+          className="tri-net-expand-toggle is-mini"
+          aria-expanded={triNetExpanded}
+          onClick={() => setTriNetExpanded((v) => !v)}
+        >
+          <span>{triNetExpanded ? "收起三网" : "三网详情"}</span>
+          {triNetExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+        </button>
+      )}
     </article>
   );
 });

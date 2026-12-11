@@ -1,4 +1,4 @@
-import type { NodeInfo } from "@/types/komari";
+import type { NodeInfo, NodeRouteInfo, RouteCarrier, RouteFamily } from "@/types/komari";
 import {
   DEFAULT_CARD_METRIC_COLORS,
   DEFAULT_PING_LATENCY_COLORS,
@@ -45,6 +45,10 @@ const BASE_NODES: NodeInfo[] = [
     traffic_limit_type: "sum",
     ipv4: "203.0.113.10",
     ipv6: "2001:db8::10",
+    node_tags: ["线路机", "双栈"],
+    has_ipv4: true,
+    has_ipv6: true,
+    route: null,
     created_at: dateAfter(-360),
     updated_at: new Date().toISOString(),
   },
@@ -76,7 +80,11 @@ const BASE_NODES: NodeInfo[] = [
     traffic_limit_type: "sum",
     traffic_base: 1000,
     ipv4: "203.0.113.20",
-    ipv6: "2001:db8::20",
+    ipv6: "",
+    node_tags: ["线路机"],
+    has_ipv4: true,
+    has_ipv6: false,
+    route: null,
     created_at: dateAfter(-240),
     updated_at: new Date().toISOString(),
   },
@@ -108,6 +116,10 @@ const BASE_NODES: NodeInfo[] = [
     traffic_limit_type: "sum",
     ipv4: "203.0.113.30",
     ipv6: "2001:db8::30",
+    node_tags: ["线路机", "三网优化"],
+    has_ipv4: true,
+    has_ipv6: true,
+    route: null,
     created_at: dateAfter(-180),
     updated_at: new Date().toISOString(),
   },
@@ -138,7 +150,11 @@ const BASE_NODES: NodeInfo[] = [
     traffic_limit: 8 * TIB,
     traffic_limit_type: "sum",
     ipv4: "203.0.113.40",
-    ipv6: "2001:db8::40",
+    ipv6: "",
+    node_tags: ["线路机", "大盘鸡"],
+    has_ipv4: true,
+    has_ipv6: false,
+    route: null,
     created_at: dateAfter(-300),
     updated_at: new Date().toISOString(),
   },
@@ -170,6 +186,10 @@ const BASE_NODES: NodeInfo[] = [
     traffic_limit_type: "sum",
     ipv4: "203.0.113.51",
     ipv6: "2001:db8::51",
+    node_tags: ["入门款"],
+    has_ipv4: true,
+    has_ipv6: true,
+    route: null,
     created_at: dateAfter(-150),
     updated_at: new Date().toISOString(),
   },
@@ -200,7 +220,11 @@ const BASE_NODES: NodeInfo[] = [
     traffic_limit: 2 * TIB,
     traffic_limit_type: "sum",
     ipv4: "203.0.113.61",
-    ipv6: "2001:db8::61",
+    ipv6: "",
+    node_tags: ["冷备"],
+    has_ipv4: true,
+    has_ipv6: false,
+    route: null,
     created_at: dateAfter(-120),
     updated_at: new Date().toISOString(),
   },
@@ -257,6 +281,118 @@ function getMockNodes(): NodeInfo[] {
 }
 
 const nodes: NodeInfo[] = getMockNodes();
+
+function buildInitialMockRoute(
+  node: NodeInfo,
+  index: number,
+  nowSec: number,
+  canRetestDefault: boolean,
+): NodeRouteInfo | null {
+  const hasV6 = node.has_ipv6 ?? Boolean(node.ipv6);
+  const testedAt = nowSec - (1800 + index * 240);
+  const slot = index % 6;
+  if (slot === 0) {
+    return {
+      tested_at: testedAt,
+      region: "福建",
+      pending: false,
+      can_retest: canRetestDefault,
+      v4: {
+        ct: { route: "CN2 GIA", inferred: true },
+        cu: { route: "CN2 GIA", inferred: true },
+        cm: { route: "CN2 GIA", inferred: true },
+      },
+      v6: hasV6
+        ? {
+            ct: { route: "9929", inferred: false },
+            cu: { route: "9929", inferred: false },
+            cm: { route: "CMIN2", inferred: false },
+          }
+        : null,
+    };
+  }
+  if (slot === 1) {
+    return {
+      tested_at: testedAt,
+      region: "福建",
+      pending: false,
+      can_retest: canRetestDefault,
+      v4: {
+        ct: { route: "CN2 GIA", inferred: false },
+        cu: { route: "9929", inferred: false },
+        cm: { route: "CMIN2", inferred: false },
+      },
+      v6: null,
+    };
+  }
+  if (slot === 2) {
+    return {
+      tested_at: testedAt,
+      region: "福建",
+      pending: false,
+      can_retest: canRetestDefault,
+      v4: {
+        ct: { route: "CTG", inferred: false },
+        cu: { route: "9929", inferred: false },
+        cm: { route: "CMIN2", inferred: false },
+      },
+      v6: hasV6
+        ? {
+            ct: { route: "163", inferred: false },
+            cu: { route: "4837", inferred: true },
+            cm: { route: "CMI", inferred: false },
+          }
+        : null,
+    };
+  }
+  if (slot === 3) {
+    return {
+      tested_at: testedAt,
+      region: "福建",
+      pending: false,
+      can_retest: false,
+      v4: {
+        ct: { route: "CN2 GT", inferred: false },
+        cu: { route: "4837", inferred: false },
+        cm: { route: "unknown", inferred: false },
+      },
+      v6: null,
+    };
+  }
+  if (slot === 4) {
+    return {
+      tested_at: testedAt,
+      region: "福建",
+      pending: false,
+      can_retest: canRetestDefault,
+      v4: {
+        ct: { route: "163", inferred: false },
+        cu: { route: "4837", inferred: false },
+        cm: { route: "CMI", inferred: false },
+      },
+      v6: hasV6
+        ? {
+            ct: { route: null, inferred: false },
+            cu: { route: "4837", inferred: false },
+            cm: { route: "CMI", inferred: false },
+          }
+        : null,
+    };
+  }
+  // 离线节点也保留最近一次缓存结果且 can_retest=true，便于预览点击重测返回 409 提示
+  return {
+    tested_at: testedAt - 7200,
+    region: "福建",
+    pending: false,
+    can_retest: canRetestDefault,
+    v4: {
+      ct: { route: "163", inferred: false },
+      cu: { route: "4837", inferred: false },
+      cm: { route: "CMI", inferred: false },
+    },
+    v6: null,
+  };
+}
 
 function wave(seed: number, period: number, amplitude: number, offset: number) {
   return offset + Math.sin((Date.now() / period) * (1 + seed * 0.17)) * amplitude;
@@ -522,44 +658,69 @@ function trafficMetricPayload(params: {
   });
 }
 
-const pingTasks = [
+const v6EnabledUuids = nodes
+  .filter((node) => node.has_ipv6 ?? Boolean(node.ipv6))
+  .map((node) => node.uuid);
+
+const pingTasks: Array<{
+  id: number;
+  name: string;
+  target: string;
+  clients: string[];
+  carrier: RouteCarrier | null;
+  family: RouteFamily | null;
+  interval: number;
+  loss: number;
+  type: string;
+  weight: number;
+}> = [
   {
     id: 1,
-    name: "中国电信",
-    target: "电信探针",
+    name: "福建电信",
+    target: "fj-ct-v4.example.net:443",
     clients: nodes.map((node) => node.uuid),
+    carrier: "ct" as RouteCarrier,
+    family: "v4" as RouteFamily,
   },
   {
     id: 2,
-    name: "中国联通",
-    target: "联通探针",
+    name: "福建联通",
+    target: "fj-cu-v4.example.net:443",
     clients: nodes.map((node) => node.uuid),
+    carrier: "cu" as RouteCarrier,
+    family: "v4" as RouteFamily,
   },
   {
     id: 3,
-    name: "中国移动",
-    target: "移动探针",
+    name: "福建移动",
+    target: "fj-cm-v4.example.net:443",
     clients: nodes.map((node) => node.uuid),
+    carrier: "cm" as RouteCarrier,
+    family: "v4" as RouteFamily,
   },
   {
     id: 4,
-    name: "香港 PCCW",
-    target: "香港探针",
-    // 模拟部分绑定：仅绑定亚太节点，法兰克福、纽约、悉尼未分配
-    clients: ["hong-kong-cache-01", "tokyo-edge-01", "singapore-api-01"],
+    name: "福建电信V6",
+    target: "[240e::1]:443",
+    clients: v6EnabledUuids,
+    carrier: "ct" as RouteCarrier,
+    family: "v6" as RouteFamily,
   },
   {
     id: 5,
-    name: "美西 HE",
-    target: "洛杉矶探针",
-    // 模拟部分绑定：仅绑定北美与东京节点，其它节点未分配
-    clients: ["new-york-worker-01", "tokyo-edge-01"],
+    name: "福建联通V6",
+    target: "[2408::1]:443",
+    clients: v6EnabledUuids,
+    carrier: "cu" as RouteCarrier,
+    family: "v6" as RouteFamily,
   },
   {
     id: 6,
-    name: "欧洲 TELIA",
-    target: "法兰克福探针",
-    clients: nodes.map((node) => node.uuid),
+    name: "福建移动V6",
+    target: "[2409::1]:443",
+    clients: v6EnabledUuids,
+    carrier: "cm" as RouteCarrier,
+    family: "v6" as RouteFamily,
   },
 ].map((task, index) => ({
   interval: 60,
@@ -704,6 +865,10 @@ export function installDevMockApi() {
     showGroupTabs: true,
     showRegionBar: true,
     showCardGroup: true,
+    showNodeTags: true,
+    showIpStack: true,
+    showRouteBadges: true,
+    showTriNetDetails: true,
     enableHomeSort: true,
     showTrafficPageButton: true,
     showTrafficPageForGuests: false,
@@ -749,6 +914,17 @@ export function installDevMockApi() {
     savedThemeSettings["monitor-theme-sao"] = initialStored;
     savedThemeSettings["komari-theme-sao"] = initialStored;
   }
+
+  const mockRouteState = new Map<string, NodeRouteInfo | null>();
+  const mockRouteCooldownUntil = new Map<string, number>();
+  const publicRetestEnabled = searchParams.get("publicRetest") === "1";
+  const initialNowSec = Math.floor(Date.now() / 1000);
+  nodes.forEach((node, index) => {
+    mockRouteState.set(
+      node.uuid,
+      buildInitialMockRoute(node, index, initialNowSec, adminMode || publicRetestEnabled),
+    );
+  });
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -832,6 +1008,79 @@ export function installDevMockApi() {
       return json({ tasks: pingTasks });
     }
 
+    const routeTestMatch = url.pathname.match(
+      /^\/api\/(?:(public)\/)?nodes\/([^/]+)\/route-test$/,
+    );
+    if (routeTestMatch && request.method === "POST") {
+      const isPublicEndpoint = routeTestMatch[1] === "public";
+      const targetUuid = decodeURIComponent(routeTestMatch[2]);
+      const nodeIndex = nodes.findIndex((n) => n.uuid === targetUuid);
+      if (nodeIndex < 0) {
+        return new Response("节点不存在", {
+          status: 404,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      if (!isPublicEndpoint && !adminMode) {
+        return new Response("需要登录后操作", {
+          status: 401,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      if (isPublicEndpoint && !publicRetestEnabled) {
+        return new Response("未开启访客重测", {
+          status: 403,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      const profile = getNodeStatusProfile(nodeIndex, nodes[nodeIndex]);
+      if (!profile[9]) {
+        return new Response("节点当前离线，无法执行回程检测", {
+          status: 409,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      const nowMs = Date.now();
+      const cooldownUntil = mockRouteCooldownUntil.get(targetUuid) ?? 0;
+      if (cooldownUntil > nowMs) {
+        const remainSec = Math.ceil((cooldownUntil - nowMs) / 1000);
+        return new Response(`操作过于频繁，请 ${remainSec} 秒后再试`, {
+          status: 429,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        });
+      }
+      const current = mockRouteState.get(targetUuid);
+      const nextPending: NodeRouteInfo = current
+        ? { ...current, pending: true }
+        : {
+            tested_at: Math.floor(nowMs / 1000),
+            region: "福建",
+            pending: true,
+            can_retest: true,
+            v4: {
+              ct: { route: "CN2 GIA", inferred: false },
+              cu: { route: "9929", inferred: false },
+              cm: { route: "CMIN2", inferred: false },
+            },
+            v6: null,
+          };
+      mockRouteState.set(targetUuid, nextPending);
+      mockRouteCooldownUntil.set(
+        targetUuid,
+        nowMs + (isPublicEndpoint ? 30 * 60_000 : 60_000),
+      );
+      setTimeout(() => {
+        const latest = mockRouteState.get(targetUuid);
+        if (!latest) return;
+        mockRouteState.set(targetUuid, {
+          ...latest,
+          tested_at: Math.floor(Date.now() / 1000),
+          pending: false,
+        });
+      }, 2200);
+      return json({ ok: true, pending: true }, { status: 202 });
+    }
+
     const nodeMetricsMatch = url.pathname.match(/^\/api\/nodes\/([^/]+)\/metrics$/);
     if (nodeMetricsMatch) {
       const targetUuid = decodeURIComponent(nodeMetricsMatch[1]);
@@ -850,11 +1099,26 @@ export function installDevMockApi() {
       const pointCount = Math.min(requestedPoints, Math.floor((hours * 3600) / intervalSec));
 
       const probes: Record<string, string> = {};
+      const probe_meta: Record<
+        string,
+        { name: string; carrier: RouteCarrier | null; family: RouteFamily | null }
+      > = {};
       const loss: Record<string, number> = {};
       for (const task of pingTasks) {
         if (!task.clients || task.clients.includes(targetUuid)) {
           probes[String(task.id)] = task.name;
-          loss[String(task.id)] = isOnline ? (nodeIndex % 7 === 1 && task.id === 2 ? 2.1 : 0) : 100;
+          probe_meta[String(task.id)] = {
+            name: task.name,
+            carrier: task.carrier,
+            family: task.family,
+          };
+          loss[String(task.id)] = !isOnline
+            ? 100
+            : task.id === 5 && nodeIndex === 0
+              ? 20.0
+              : nodeIndex % 7 === 1 && task.id === 2
+                ? 2.1
+                : 0;
         }
       }
 
@@ -873,13 +1137,19 @@ export function installDevMockApi() {
               continue;
             }
             const jitter = Math.sin((ts / 120) + task.id + nodeIndex) * 4;
-            const taskOffset = (task.id - 1) * 16;
-            const isLost = !isOnline || (nodeIndex % 11 === 0 && i % 17 === 0);
+            const taskOffset = ((task.id - 1) % 3) * 10 + (task.family === "v6" ? 4 : 0);
+            // 让首节点「福建联通V6」呈现出 20% 丢包斜纹效果（对照目标截图 3）
+            const isSampleLoss =
+              !isOnline ||
+              (task.id === 5 && nodeIndex === 0 && i % 5 === 1) ||
+              (nodeIndex === 2 && task.id === 2 && i % 8 === 3);
             pingPoints.push({
               task_id: task.id,
               ts,
-              latency: isLost ? null : Math.max(2, Math.round(baseLatency + taskOffset + jitter)),
-              loss: isLost ? 100 : (nodeIndex % 7 === 1 && task.id === 2 ? 2.1 : 0),
+              latency: isSampleLoss
+                ? null
+                : Math.max(8, Math.round(baseLatency + taskOffset + jitter)),
+              loss: isSampleLoss ? 100 : 0,
             });
           }
         }
@@ -910,6 +1180,7 @@ export function installDevMockApi() {
         metrics: historyMetrics,
         ping: pingPoints,
         probes,
+        probe_meta,
         loss,
         step: intervalSec,
       });
@@ -989,6 +1260,7 @@ export function installDevMockApi() {
           const [cpu, load, swapPct, diskPct, , up, down, totalUp, totalDown, online] =
             getNodeStatusProfile(index, node);
           const memoryPct = index % 9 === 2 ? 88 : 36 + (index % 6) * 7;
+          const routeInfo = mockRouteState.get(node.uuid) ?? null;
           return {
             ...node,
             id: node.uuid,
@@ -999,6 +1271,10 @@ export function installDevMockApi() {
             public: true,
             online,
             country: node.region,
+            tags: node.node_tags ?? [],
+            has_ipv4: node.has_ipv4 ?? Boolean(node.ipv4),
+            has_ipv6: node.has_ipv6 ?? Boolean(node.ipv6),
+            route: routeInfo,
             last_seen: online ? nowSec : nowSec - 300 - index * 60,
             last_seen_ago: online ? 0 : 300 + index * 60,
             metrics: {

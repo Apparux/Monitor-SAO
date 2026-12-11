@@ -461,6 +461,10 @@ export interface ResolvedThemeSettings {
   showUngroupedTab: boolean;
   showRegionBar: boolean;
   showCardGroup: boolean;
+  showNodeTags: boolean;
+  showIpStack: boolean;
+  showRouteBadges: boolean;
+  showTriNetDetails: boolean;
   homeGroupOrder: string[];
   enableHomeSort: boolean;
   homeSortField: HomeSortField;
@@ -506,6 +510,10 @@ export const THEME_CONFIG_KEYS = [
   "showUngroupedTab",
   "showRegionBar",
   "showCardGroup",
+  "showNodeTags",
+  "showIpStack",
+  "showRouteBadges",
+  "showTriNetDetails",
   "enableHomeSort",
   "homeSortField",
   "homeSortDirection",
@@ -572,6 +580,10 @@ export const DEFAULT_THEME_SETTINGS: ResolvedThemeSettings = {
   showUngroupedTab: false,
   showRegionBar: true,
   showCardGroup: true,
+  showNodeTags: true,
+  showIpStack: true,
+  showRouteBadges: true,
+  showTriNetDetails: true,
   homeGroupOrder: [],
   enableHomeSort: true,
   homeSortField: "default",
@@ -1021,6 +1033,10 @@ export function normalizeThemeSettings(
     showUngroupedTab: settings?.showUngroupedTab === true,
     showRegionBar: enabledUnlessFalse(settings?.showRegionBar),
     showCardGroup: enabledUnlessFalse(settings?.showCardGroup),
+    showNodeTags: enabledUnlessFalse(settings?.showNodeTags),
+    showIpStack: enabledUnlessFalse(settings?.showIpStack),
+    showRouteBadges: enabledUnlessFalse(settings?.showRouteBadges),
+    showTriNetDetails: enabledUnlessFalse(settings?.showTriNetDetails),
     homeGroupOrder: normalizeHomeGroupOrder(settings?.homeGroupOrder),
     enableHomeSort: enabledUnlessFalse(settings?.enableHomeSort),
     ...normalizeHomeSortDefault(settings?.homeSortField, settings?.homeSortDirection),

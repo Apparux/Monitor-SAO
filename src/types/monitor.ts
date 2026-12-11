@@ -1,5 +1,12 @@
-import type { NodeInfo, NodeMetrics } from "@/types/komari";
+import type {
+  NodeInfo,
+  NodeMetrics,
+  NodeRouteInfo,
+  RouteCarrier,
+  RouteFamily,
+} from "@/types/komari";
 import { normalizeTrafficBase } from "@/utils/format";
+import { sanitizeNodeRoute, sanitizeNodeTags } from "@/utils/routeProbe";
 
 export interface MonitorMetrics {
   uptime: number;
@@ -67,6 +74,10 @@ export interface MonitorNode {
   ip_other?: string;
   ipv4_auto?: string;
   ipv6_auto?: string;
+  has_ipv4?: boolean;
+  has_ipv6?: boolean;
+  tags?: string[] | string;
+  route?: NodeRouteInfo | null;
   addresses?: Array<{ address: string; source?: string }>;
   remark?: string;
   public_remark?: string;
@@ -111,10 +122,23 @@ export interface MonitorPingPoint {
   loss?: number;
 }
 
+export interface MonitorProbeMeta {
+  name?: string;
+  carrier?: RouteCarrier | null;
+  family?: RouteFamily | null;
+}
+
 export interface MonitorMetricsHistoryResponse {
   metrics: MonitorHistoryPoint[];
   ping: MonitorPingPoint[];
-  probes: Record<string, string>;
+  probes: Record<string, string | MonitorProbeMeta>;
+  probe_meta?: Record<string, MonitorProbeMeta>;
+  tasks?: Array<{
+    id: number;
+    name?: string;
+    carrier?: RouteCarrier | null;
+    family?: RouteFamily | null;
+  }>;
   loss?: Record<string, number>;
   step?: number;
 }
@@ -343,6 +367,11 @@ export function convertMonitorNodeToInfo(node: MonitorNode): NodeInfo {
   const swapTotal = node.metrics?.swap_total ?? node.swap_total ?? 0;
   const diskTotal = node.metrics?.disk_total ?? node.disk_total ?? 0;
   const { ipv4, ipv6 } = resolveNodeIpStack(node);
+  const nodeTags = sanitizeNodeTags(node.tags);
+  const legacyTags = typeof node.tags === "string" ? node.tags : "";
+  const hasIpv4 = typeof node.has_ipv4 === "boolean" ? node.has_ipv4 : Boolean(ipv4);
+  const hasIpv6 = typeof node.has_ipv6 === "boolean" ? node.has_ipv6 : Boolean(ipv6);
+  const route = sanitizeNodeRoute(node.route);
 
   return {
     uuid,
@@ -366,7 +395,8 @@ export function convertMonitorNodeToInfo(node: MonitorNode): NodeInfo {
     auto_renewal: false,
     currency: node.currency || "CNY",
     expired_at: node.expires_at || node.expired_at || "",
-    tags: "",
+    tags: legacyTags,
+    node_tags: nodeTags,
     public_remark: (typeof node.public_remark === "string" ? node.public_remark : node.remark) || "",
     expires_in: node.expires_in !== undefined ? node.expires_in : undefined,
     last_seen_ago: node.last_seen_ago !== undefined ? node.last_seen_ago : undefined,
@@ -375,6 +405,9 @@ export function convertMonitorNodeToInfo(node: MonitorNode): NodeInfo {
     traffic_base: normalizeTrafficBase(node.traffic_base),
     ipv4,
     ipv6,
+    has_ipv4: hasIpv4,
+    has_ipv6: hasIpv6,
+    route,
     created_at: "",
     updated_at: node.last_seen ? new Date(node.last_seen * 1000).toISOString() : "",
   };

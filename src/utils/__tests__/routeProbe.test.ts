@@ -1,0 +1,224 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  formatRouteBadgeText,
+  formatRouteTestedAt,
+  matchTriNetPingLines,
+  resolveRouteRegion,
+  resolveRouteTagTone,
+  resolveTriNetRowLabel,
+  sanitizeNodeRoute,
+  sanitizeNodeTags,
+  TRI_NET_SLOTS,
+} from "@/utils/routeProbe";
+import { convertMonitorNodeToInfo, safeMonitorNodes } from "@/types/monitor";
+import { normalizeThemeSettings } from "@/utils/themeSettings";
+import { ApiRequestError, triggerNodeRouteTest } from "@/services/api";
+import type { HomepagePingLine } from "@/types/komari";
+
+function makePingLine(
+  overrides: Partial<HomepagePingLine> & Pick<HomepagePingLine, "taskId" | "taskName">,
+): HomepagePingLine {
+  return {
+    client: "node-1",
+    isAssigned: true,
+    loadState: "ready",
+    lastValue: 120,
+    samples: [],
+    max: 150,
+    loss: 0,
+    ...overrides,
+  };
+}
+
+describe("routeProbe utilities", () => {
+  it("maps route types strictly according to contract palette", () => {
+    expect(resolveRouteTagTone("CN2 GIA")).toBe("orange");
+    expect(resolveRouteTagTone("CN2 GT")).toBe("orange");
+    expect(resolveRouteTagTone("9929")).toBe("purple");
+    expect(resolveRouteTagTone("CMIN2")).toBe("cyan");
+    expect(resolveRouteTagTone("CMI")).toBe("cyan");
+    expect(resolveRouteTagTone("CTG")).toBe("blue");
+    expect(resolveRouteTagTone("163")).toBe("blue");
+    expect(resolveRouteTagTone("4837")).toBe("red");
+    expect(resolveRouteTagTone("unknown")).toBe("gray");
+    expect(resolveRouteTagTone(null)).toBe("gray");
+  });
+
+  it("formats inferred route badges with trailing asterisk", () => {
+    expect(formatRouteBadgeText({ route: "CN2 GIA", inferred: true })).toBe("CN2 GIA*");
+    expect(formatRouteBadgeText({ route: "9929", inferred: false })).toBe("9929");
+    expect(formatRouteBadgeText({ route: null, inferred: false })).toBeNull();
+  });
+
+  it("defaults region to 福建 and uses matched task name when present (T04)", () => {
+    expect(resolveRouteRegion(null)).toBe("福建");
+    expect(resolveRouteRegion({ tested_at: 1, pending: false, can_retest: false, v4: null, v6: null })).toBe("福建");
+    expect(
+      resolveRouteRegion({
+        tested_at: 1,
+        region: "广东",
+        pending: false,
+        can_retest: false,
+        v4: null,
+        v6: null,
+      }),
+    ).toBe("广东");
+
+    expect(resolveTriNetRowLabel(TRI_NET_SLOTS[0], undefined, null)).toBe("福建电信");
+    expect(resolveTriNetRowLabel(TRI_NET_SLOTS[4], undefined, null)).toBe("福建联通V6");
+    expect(resolveTriNetRowLabel(TRI_NET_SLOTS[0], undefined, "上海")).toBe("上海电信");
+    expect(
+      resolveTriNetRowLabel(
+        TRI_NET_SLOTS[0],
+        { taskName: "厦门电信" },
+        "福建",
+      ),
+    ).toBe("厦门电信");
+  });
+
+  it("matches ping lines by explicit carrier/family first and falls back to task name", () => {
+    const lines: HomepagePingLine[] = [
+      makePingLine({ taskId: 10, taskName: "电信备选", lastValue: 200 }),
+      makePingLine({
+        taskId: 1,
+        taskName: "自定义A",
+        carrier: "ct",
+        family: "v4",
+        lastValue: 110,
+      }),
+      makePingLine({ taskId: 2, taskName: "福建联通", lastValue: 130 }),
+      makePingLine({ taskId: 3, taskName: "福建移动v6", lastValue: 155 }),
+      makePingLine({
+        taskId: 4,
+        taskName: "联通V6测试",
+        carrier: "cu",
+        family: null,
+        lastValue: 145,
+      }),
+    ];
+
+    const matched = matchTriNetPingLines(lines);
+    expect(matched.get("ct:v4")?.taskId).toBe(1);
+    expect(matched.get("cu:v4")?.taskId).toBe(2);
+    expect(matched.get("cm:v6")?.taskId).toBe(3);
+    expect(matched.get("cu:v6")?.taskId).toBe(4);
+    expect(matched.get("ct:v6")).toBeUndefined();
+    expect(matched.get("cm:v4")).toBeUndefined();
+  });
+
+  it("formats tested_at timestamp as MM/DD HH:mm", () => {
+    const sample = new Date(2026, 11, 10, 17, 30, 0).getTime() / 1000;
+    expect(formatRouteTestedAt(sample)).toBe("12/10 17:30");
+    expect(formatRouteTestedAt(null)).toBe("—");
+    expect(formatRouteTestedAt(0)).toBe("—");
+  });
+
+  it("sanitizes node tags, has_ipv4/has_ipv6, and route in convertMonitorNodeToInfo", () => {
+    expect(sanitizeNodeTags([" 线路机 ", "线路机", "", 123])).toEqual(["线路机"]);
+    expect(sanitizeNodeRoute(null)).toBeNull();
+
+    const [node] = safeMonitorNodes([
+      {
+        id: 42,
+        name: "FJ-Test",
+        sort: 1,
+        tags: ["线路机", "双栈"],
+        has_ipv4: true,
+        has_ipv6: false,
+        route: {
+          tested_at: 1765359000,
+          region: "福建",
+          pending: false,
+          can_retest: true,
+          v4: {
+            ct: { route: "CN2 GIA", inferred: true },
+            cu: { route: "9929", inferred: false },
+            cm: { route: "CMIN2", inferred: false },
+          },
+          v6: null,
+        },
+      },
+    ]);
+
+    const info = convertMonitorNodeToInfo(node);
+    expect(info.node_tags).toEqual(["线路机", "双栈"]);
+    expect(info.has_ipv4).toBe(true);
+    expect(info.has_ipv6).toBe(false);
+    expect(info.route?.region).toBe("福建");
+    expect(info.route?.v4?.ct).toEqual({ route: "CN2 GIA", inferred: true });
+    expect(info.route?.v6).toBeNull();
+  });
+
+  it("normalizes the 4 new route/tag/v4v6/tri-net theme toggles defaulting to true", () => {
+    const defaults = normalizeThemeSettings({});
+    expect(defaults.showNodeTags).toBe(true);
+    expect(defaults.showIpStack).toBe(true);
+    expect(defaults.showRouteBadges).toBe(true);
+    expect(defaults.showTriNetDetails).toBe(true);
+
+    const disabled = normalizeThemeSettings({
+      showNodeTags: false,
+      showIpStack: false,
+      showRouteBadges: false,
+      showTriNetDetails: false,
+    });
+    expect(disabled.showNodeTags).toBe(false);
+    expect(disabled.showIpStack).toBe(false);
+    expect(disabled.showRouteBadges).toBe(false);
+    expect(disabled.showTriNetDetails).toBe(false);
+  });
+});
+
+describe("triggerNodeRouteTest endpoint and error handling", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("calls admin endpoint when logged in and public endpoint when guest", async () => {
+    const calls: string[] = [];
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      calls.push(url);
+      return {
+        ok: true,
+        status: 202,
+        headers: new Headers(),
+        text: async () => "",
+      };
+    });
+
+    await triggerNodeRouteTest("node-1", true);
+    await triggerNodeRouteTest("node-1", false);
+    expect(calls).toEqual([
+      "/api/nodes/node-1/route-test",
+      "/api/public/nodes/node-1/route-test",
+    ]);
+  });
+
+  it("surfaces 409 offline and 429 cooldown errors cleanly", async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      headers: new Headers({ "content-type": "text/plain; charset=utf-8" }),
+      text: async () => "节点离线",
+    });
+    await expect(triggerNodeRouteTest("node-off", true)).rejects.toMatchObject({
+      status: 409,
+      message: "节点离线",
+    });
+
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: new Headers({ "content-type": "application/json" }),
+      text: async () => "",
+    });
+    try {
+      await triggerNodeRouteTest("node-cool", false);
+      expect.unreachable("should reject");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiRequestError);
+      expect((err as ApiRequestError).status).toBe(429);
+      expect((err as ApiRequestError).message).toContain("30 分钟");
+    }
+  });
+});

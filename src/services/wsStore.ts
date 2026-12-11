@@ -778,4 +778,40 @@ export function getAllRawNodes(): Record<string, MonitorNode> {
   return state.rawNodesByUuid;
 }
 
+/**
+ * 重测请求（202）返回后乐观标记节点 route.pending = true，
+ * 避免等待下一次 WS 帧推送前按钮没有立即进入旋转状态。
+ */
+export function markNodeRoutePending(uuid: string): void {
+  const prevMeta = state.metaByUuid[uuid];
+  if (!prevMeta) return;
+  const prevRoute = prevMeta.route;
+  if (!prevRoute || prevRoute.pending) return;
+
+  const nextRoute = { ...prevRoute, pending: true };
+  const nextMeta = { ...state.metaByUuid, [uuid]: { ...prevMeta, route: nextRoute } };
+  const prevRaw = state.rawNodesByUuid[uuid];
+  const nextRawNodes = prevRaw
+    ? {
+        ...state.rawNodesByUuid,
+        [uuid]: {
+          ...prevRaw,
+          route: prevRaw.route ? { ...prevRaw.route, pending: true } : nextRoute,
+        },
+      }
+    : state.rawNodesByUuid;
+
+  commit(
+    {
+      ...state,
+      metaByUuid: nextMeta,
+      rawNodesByUuid: nextRawNodes,
+    },
+    {
+      meta: [uuid],
+      allNodes: true,
+    },
+  );
+}
+
 

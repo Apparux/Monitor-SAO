@@ -1,0 +1,635 @@
+/* ==========================================================================
+   节点自定义标签胶囊、回程线路胶囊行与三网 v4/v6 详情面板
+   深浅色均复用 tokens.css 中的语义色与 Radix data-tag 变量，与 SAO 风格保持一致。
+   ========================================================================== */
+
+/* 标题下方自定义标签胶囊（灰） */
+.node-tag-pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  min-height: 22px;
+  max-height: 22px;
+  max-width: 10rem;
+  padding: 0 0.56rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--tag-fg) 10%, transparent);
+  background: var(--tag-bg);
+  color: var(--tag-fg);
+  font-size: 11px;
+  font-weight: 660;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 回程胶囊行（V4|V6 切换 + 电/联/移 线路胶囊 + 右侧刷新/旋转/✓） ── */
+.route-capsule-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.route-capsule-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.route-family-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-elev) 58%, transparent);
+}
+
+.route-family-btn,
+.route-family-static {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5.5px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.route-family-btn:hover {
+  color: var(--text-primary);
+}
+
+.route-family-btn[data-active="true"],
+.route-family-static {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+:root[data-appearance="dark"] .route-family-btn[data-active="true"],
+:root[data-appearance="dark"] .route-family-static {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+.route-capsules-lane {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.route-capsule-pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--tag-fg) 22%, transparent);
+  background: var(--tag-bg);
+  color: var(--tag-fg);
+  font-size: 10.5px;
+  font-weight: 660;
+  line-height: 1;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.route-capsule-pill.is-empty {
+  opacity: 0.72;
+}
+
+.route-capsule-carrier {
+  flex: 0 0 auto;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.route-capsule-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.route-bar-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-left: auto;
+}
+
+.route-bar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--text-tertiary);
+  transition:
+    color 140ms ease,
+    background 140ms ease;
+}
+
+.route-bar-icon-btn.is-action:hover {
+  color: var(--text-primary);
+  background: var(--fill-tertiary);
+}
+
+.route-bar-icon-btn.is-pending {
+  color: var(--theme-accent-text, var(--accent-500));
+}
+
+.route-bar-icon-btn.is-done {
+  color: var(--status-success);
+}
+
+.route-bar-spin {
+  animation: route-probe-spin 850ms linear infinite;
+}
+
+@keyframes route-probe-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 紧凑卡片微调 */
+.route-capsule-bar-wrap.is-compact .route-capsule-bar {
+  gap: 5px;
+}
+
+.route-capsule-bar-wrap.is-compact .route-family-switch {
+  height: 22px;
+  border-radius: 7px;
+}
+
+.route-capsule-bar-wrap.is-compact .route-family-btn,
+.route-capsule-bar-wrap.is-compact .route-family-static {
+  height: 16px;
+  padding: 0 4px;
+  font-size: 9.5px;
+}
+
+.route-capsule-bar-wrap.is-compact .route-capsule-pill {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 10px;
+}
+
+.route-capsule-bar-wrap.is-compact .route-bar-icon-btn {
+  width: 22px;
+  height: 22px;
+}
+
+/* 极简卡片 & 列表行微调 */
+.route-capsule-bar-wrap.is-mini .route-capsule-bar,
+.route-capsule-bar-wrap.is-list .route-capsule-bar {
+  gap: 4px;
+}
+
+.route-capsule-bar-wrap.is-mini .route-family-switch,
+.route-capsule-bar-wrap.is-list .route-family-switch {
+  height: 20px;
+  padding: 1.5px;
+  border-radius: 6px;
+}
+
+.route-capsule-bar-wrap.is-mini .route-family-btn,
+.route-capsule-bar-wrap.is-mini .route-family-static,
+.route-capsule-bar-wrap.is-list .route-family-btn,
+.route-capsule-bar-wrap.is-list .route-family-static {
+  height: 15px;
+  padding: 0 3.5px;
+  border-radius: 4.5px;
+  font-size: 9px;
+}
+
+.route-capsule-bar-wrap.is-mini .route-capsules-lane,
+.route-capsule-bar-wrap.is-list .route-capsules-lane {
+  gap: 4px;
+}
+
+.route-capsule-bar-wrap.is-mini .route-capsule-pill,
+.route-capsule-bar-wrap.is-list .route-capsule-pill {
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 9.5px;
+}
+
+.route-capsule-bar-wrap.is-mini .route-bar-icon-btn,
+.route-capsule-bar-wrap.is-list .route-bar-icon-btn {
+  width: 20px;
+  height: 20px;
+}
+
+.route-retest-feedback {
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 1.35;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--status-error) 28%, transparent);
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  color: var(--status-error);
+}
+
+.route-retest-feedback.is-info {
+  border-color: color-mix(in srgb, var(--status-info) 28%, transparent);
+  background: color-mix(in srgb, var(--status-info) 10%, transparent);
+  color: var(--status-info);
+}
+
+/* ── 三网 × v4/v6 详情区（6 行 + 底部回程时间与重测按钮） ── */
+.tri-net-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tri-net-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.tri-net-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+}
+
+.tri-net-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tri-net-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 20px;
+  min-width: 0;
+}
+
+.tri-net-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 560;
+  line-height: 1.2;
+}
+
+.tri-net-value {
+  flex: 0 0 auto;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.tri-net-value.is-empty {
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.tri-net-value small {
+  margin-left: 2px;
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  font-weight: 540;
+}
+
+.tri-net-route-badge {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--tag-fg) 22%, transparent);
+  background: var(--tag-bg);
+  color: var(--tag-fg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tri-net-route-spacer {
+  display: inline-block;
+  height: 19px;
+}
+
+.tri-net-bar-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 11px;
+}
+
+.tri-net-bar-wrap .health-bar-row {
+  height: 100%;
+}
+
+/* 无数据时虚线占位（对照截图 4 V6 空行） */
+.tri-net-dashed-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 2px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--text-tertiary) 22%, transparent) 0 4px,
+    transparent 4px 8px
+  );
+  opacity: 0.72;
+}
+
+:root[data-appearance="dark"] .tri-net-dashed-bar {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.14) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+.tri-net-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--hairline);
+}
+
+.tri-net-tested-at {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 540;
+  white-space: nowrap;
+}
+
+.tri-net-retest-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-elev) 70%, var(--surface));
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.tri-net-retest-btn:not(:disabled):hover {
+  border-color: var(--border-strong);
+  background: var(--hover-bg);
+  color: var(--text-primary);
+}
+
+.tri-net-retest-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.tri-net-retest-btn.is-pending {
+  color: var(--theme-accent-text, var(--accent-500));
+  border-color: var(--theme-accent-border, var(--border));
+}
+
+.tri-net-retest-btn.is-done {
+  color: var(--status-success);
+  border-color: color-mix(in srgb, var(--status-success) 35%, transparent);
+}
+
+/* 紧凑/极简卡片展开的三网详情密度 */
+.tri-net-details.is-compact {
+  gap: 8px;
+}
+
+.tri-net-details.is-compact .tri-net-rows {
+  gap: 7px;
+}
+
+.tri-net-details.is-compact .tri-net-row {
+  gap: 10px;
+}
+
+.tri-net-details.is-compact .tri-net-name {
+  font-size: 10.5px;
+}
+
+.tri-net-details.is-compact .tri-net-value {
+  font-size: 11px;
+}
+
+.tri-net-details.is-compact .tri-net-route-badge {
+  height: 17px;
+  padding: 0 5px;
+  font-size: 9.5px;
+}
+
+.tri-net-details.is-compact .tri-net-bar-wrap {
+  height: 9px;
+}
+
+.compact-tri-net-section {
+  border-top: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
+  padding-top: 10px;
+}
+
+.layered-tri-net {
+  width: 100%;
+}
+
+.server-card.is-layered .server-card-layered-bottom .layered-tri-net {
+  padding: 2px 2px 0;
+}
+
+/* 紧凑 / 极简卡片的三网展开开关 */
+.tri-net-expand-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.tri-net-expand-toggle:hover {
+  border-color: var(--hairline);
+  background: var(--fill-tertiary);
+  color: var(--text-primary);
+}
+
+.tri-net-expand-toggle.is-mini {
+  margin-top: 4px;
+  padding: 3px 6px;
+  font-size: 10px;
+}
+
+/* 列表视图适配：项包装器、展开按钮与全宽抽屉 */
+.node-list-item {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.node-list-item:last-child {
+  border-bottom: 0;
+}
+
+.node-list-item > .node-list-row {
+  border-bottom: 0;
+}
+
+.node-list.is-layered .node-list-item {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+:root[data-appearance="dark"] .node-list.is-layered .node-list-item {
+  border-bottom-color: rgba(255, 255, 255, 0.04);
+}
+
+.node-list-item:last-child,
+.node-list.is-layered .node-list-item:last-child {
+  border-bottom: 0;
+}
+
+.node-list-chips {
+  flex-wrap: wrap;
+  max-height: none;
+  overflow: visible;
+  row-gap: 4px;
+}
+
+.node-list-chips .dstatus-tag-chip {
+  flex: 0 0 auto;
+}
+
+.node-list-chips .ip-stack-badge {
+  height: 18px;
+  min-height: 18px;
+  max-height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 9.5px;
+}
+
+.node-list-expand-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.node-list-expand-btn:hover {
+  background: var(--fill-tertiary);
+  color: var(--text-primary);
+}
+
+.node-list-tri-net-drawer {
+  padding: 12px 16px 14px;
+  border-top: 1px dashed var(--hairline);
+  background: color-mix(in srgb, var(--surface-elev) 42%, transparent);
+}
+
+/* 实例详情页顶部标签与回程概览 */
+.instance-route-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.instance-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-bar-spin {
+    animation: none;
+  }
+}

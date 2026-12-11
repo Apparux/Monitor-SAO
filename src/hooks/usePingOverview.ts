@@ -16,6 +16,8 @@ import type {
   PingOverviewTaskLoadState,
   PingRecord,
   PingTaskStats,
+  RouteCarrier,
+  RouteFamily,
 } from "@/types/komari";
 import { withTimeoutSignal } from "@/utils/abort";
 import { resolvePingSampleCounts } from "@/utils/pingMetrics";
@@ -64,6 +66,7 @@ export interface PingOverviewMapResult {
   intervalMs: number;
   singleItems: Map<string, PingOverviewItem>;
   multiLines: Map<string, HomepagePingLine[]>;
+  allLines?: Map<string, HomepagePingLine[]>;
   successfulTaskIds: number[];
   failedTaskIds: number[];
   pendingTaskIds: number[];
@@ -156,6 +159,8 @@ function equalPingLine(a: HomepagePingLine | undefined, b: HomepagePingLine | un
   return (
     a?.taskId === b?.taskId &&
     a?.taskName === b?.taskName &&
+    a?.carrier === b?.carrier &&
+    a?.family === b?.family &&
     equalPingItem(a, b)
   );
 }
@@ -436,6 +441,8 @@ export async function buildPingOverviewMap(
               ...item,
               taskId: tId,
               taskName,
+              carrier: taskObj?.carrier ?? null,
+              family: taskObj?.family ?? null,
               isAssigned: true,
               loadState: "ready",
             });
@@ -458,6 +465,7 @@ export async function buildPingOverviewMap(
             : DEFAULT_PING_REFRESH_INTERVAL,
         singleItems: autoItems,
         multiLines: autoMultiLines,
+        allLines: autoMultiLines,
         successfulTaskIds: [...successfulTaskIds],
         failedTaskIds: [],
         pendingTaskIds: [],
@@ -484,6 +492,10 @@ export async function buildPingOverviewMap(
 
   const itemsByTask = new Map<number, Map<string, PingOverviewItem>>();
   const taskNames = new Map<number, string>();
+  const taskMeta = new Map<
+    number,
+    { carrier?: RouteCarrier | null; family?: RouteFamily | null }
+  >();
   const successfulTaskIds = new Set<number>();
   const failedTaskIds = new Set<number>();
   const taskStates = new Map<number, PingOverviewTaskLoadState>(
@@ -568,10 +580,13 @@ export async function buildPingOverviewMap(
     if (!current) return;
     const taskState = taskStates.get(taskId) ?? "pending";
     const displayState = taskState === "pending" ? (current.loadState ?? "ready") : taskState;
+    const meta = taskMeta.get(taskId);
     const next = successfulTaskIds.has(taskId)
       ? {
           taskId,
           taskName: taskNames.get(taskId) ?? current.taskName ?? `任务 #${taskId}`,
+          carrier: meta?.carrier ?? current.carrier ?? null,
+          family: meta?.family ?? current.family ?? null,
           ...(itemsByTask.get(taskId)?.get(uuid) ?? assignedEmptyPing(uuid, "ready")),
           loadState: "ready" as const,
         }
@@ -629,10 +644,17 @@ export async function buildPingOverviewMap(
       stats,
       batchedStats,
     );
+    const matchedTask = tasks.find((task) => task.id === taskId);
     const taskName =
-      tasks.find((task) => task.id === taskId)?.name ||
+      matchedTask?.name ||
       effectiveStats.find((stat) => stat.taskId === taskId)?.name;
     if (taskName) taskNames.set(taskId, taskName);
+    if (matchedTask) {
+      taskMeta.set(taskId, {
+        carrier: matchedTask.carrier ?? null,
+        family: matchedTask.family ?? null,
+      });
+    }
     itemsByTask.set(
       taskId,
       buildPingOverviewItems(taskId, records, effectiveStats, intervalSeconds),
@@ -718,6 +740,7 @@ interface PingOverviewStoreState {
   intervalMs: number;
   singleItems: Map<string, PingOverviewItem>;
   multiLines: Map<string, HomepagePingLine[]>;
+  allLines: Map<string, HomepagePingLine[]>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -851,7 +874,15 @@ function parsePingOverviewCache(
         if (typeof line.taskName !== "string") return null;
         const item = parseCachedPingItem(line);
         if (!item || item.client !== entry[0]) return null;
-        lines.push({ taskId: line.taskId, taskName: line.taskName, ...item });
+        lines.push({
+          taskId: line.taskId,
+          taskName: line.taskName,
+          ...(line.carrier === "ct" || line.carrier === "cu" || line.carrier === "cm"
+            ? { carrier: line.carrier }
+            : {}),
+          ...(line.family === "v4" || line.family === "v6" ? { family: line.family } : {}),
+          ...item,
+        });
       }
       multiLines.push([entry[0], lines]);
     }
@@ -889,6 +920,7 @@ function getInitialPingOverviewState(): PingOverviewStoreState {
       intervalMs: cached.intervalMs,
       singleItems: new Map(cached.singleItems),
       multiLines: new Map(cached.multiLines),
+      allLines: new Map(cached.multiLines),
     };
   }
   return {
@@ -896,6 +928,7 @@ function getInitialPingOverviewState(): PingOverviewStoreState {
     intervalMs: DEFAULT_PING_REFRESH_INTERVAL,
     singleItems: new Map(),
     multiLines: new Map(),
+    allLines: new Map(),
   };
 }
 
@@ -905,6 +938,7 @@ let scheduledVisibleUuids: string[] = [];
 let scheduledVisibleKey = "";
 let scheduledBindings: HomepagePingTaskBindings = {};
 let scheduledMultiTaskIds: number[] = [];
+let scheduledIncludeAllLines = false;
 let scheduledSelectionKey = `${stringifyBindings({})}|multi:`;
 let pingRefreshInFlight = false;
 let pingRefreshTimer: number | null = null;
@@ -1082,11 +1116,14 @@ function commitPingOverview(
     status?: PingOverviewLoadState;
     isRefreshing?: boolean;
     changedUuids?: readonly string[];
+    allLines?: Map<string, HomepagePingLine[]>;
   } = {},
 ) {
   const touched = new Set<string>();
   const prevSingleItems = pingOverviewState.singleItems;
   const prevMultiLines = pingOverviewState.multiLines;
+  const prevAllLines = pingOverviewState.allLines;
+  const incomingAllLines = options.allLines;
   const assignmentChanged = pingOverviewState.assignmentKey !== assignmentKey;
   const keys = options.changedUuids
     ? new Set(options.changedUuids)
@@ -1095,6 +1132,7 @@ function commitPingOverview(
         ...singleItems.keys(),
         ...prevMultiLines.keys(),
         ...multiLines.keys(),
+        ...(incomingAllLines ? [...prevAllLines.keys(), ...incomingAllLines.keys()] : []),
       ]);
   const keysToCompare = assignmentChanged
     ? new Set<string>([
@@ -1103,12 +1141,15 @@ function commitPingOverview(
         ...singleItems.keys(),
         ...prevMultiLines.keys(),
         ...multiLines.keys(),
+        ...(incomingAllLines ? [...prevAllLines.keys(), ...incomingAllLines.keys()] : []),
       ])
     : keys;
   let nextSingleItems = prevSingleItems;
   let nextMultiLines = prevMultiLines;
+  let nextAllLines = prevAllLines;
   let singleCloned = false;
   let multiCloned = false;
+  let allCloned = false;
 
   for (const key of keysToCompare) {
     const prev = prevSingleItems.get(key);
@@ -1142,21 +1183,51 @@ function commitPingOverview(
         nextMultiLines.delete(key);
         touched.add(key);
       }
-      continue;
-    }
-    const stable = nextLines.map((line, index) =>
-      equalPingLine(prevLines?.[index], line) ? (prevLines?.[index] ?? line) : line,
-    );
-    const unchanged =
-      prevLines?.length === stable.length &&
-      stable.every((line, index) => line === prevLines[index]);
-    if (!unchanged || !prevLines) {
-      if (!multiCloned) {
-        nextMultiLines = new Map(prevMultiLines);
-        multiCloned = true;
+    } else {
+      const stable = nextLines.map((line, index) =>
+        equalPingLine(prevLines?.[index], line) ? (prevLines?.[index] ?? line) : line,
+      );
+      const unchanged =
+        prevLines?.length === stable.length &&
+        stable.every((line, index) => line === prevLines[index]);
+      if (!unchanged || !prevLines) {
+        if (!multiCloned) {
+          nextMultiLines = new Map(prevMultiLines);
+          multiCloned = true;
+        }
+        nextMultiLines.set(key, stable);
+        touched.add(key);
       }
-      nextMultiLines.set(key, stable);
-      touched.add(key);
+    }
+
+    if (incomingAllLines) {
+      const prevAll = prevAllLines.get(key);
+      const nextAll = incomingAllLines.get(key);
+      if (!nextAll) {
+        if (prevAll) {
+          if (!allCloned) {
+            nextAllLines = new Map(prevAllLines);
+            allCloned = true;
+          }
+          nextAllLines.delete(key);
+          touched.add(key);
+        }
+      } else {
+        const stableAll = nextAll.map((line, index) =>
+          equalPingLine(prevAll?.[index], line) ? (prevAll?.[index] ?? line) : line,
+        );
+        const unchangedAll =
+          prevAll?.length === stableAll.length &&
+          stableAll.every((line, index) => line === prevAll[index]);
+        if (!unchangedAll || !prevAll) {
+          if (!allCloned) {
+            nextAllLines = new Map(prevAllLines);
+            allCloned = true;
+          }
+          nextAllLines.set(key, stableAll);
+          touched.add(key);
+        }
+      }
     }
   }
 
@@ -1168,7 +1239,8 @@ function commitPingOverview(
     pingOverviewState.intervalMs === intervalMs &&
     touched.size === 0 &&
     nextSingleItems.size === prevSingleItems.size &&
-    nextMultiLines.size === prevMultiLines.size;
+    nextMultiLines.size === prevMultiLines.size &&
+    nextAllLines.size === prevAllLines.size;
   const statusUnchanged =
     pingOverviewStatus.status === nextStatus &&
     pingOverviewStatus.isRefreshing === nextIsRefreshing;
@@ -1183,6 +1255,7 @@ function commitPingOverview(
       intervalMs,
       singleItems: nextSingleItems,
       multiLines: nextMultiLines,
+      allLines: nextAllLines,
     };
   }
 
@@ -1197,6 +1270,68 @@ function commitPingOverview(
   if (touched.size > 0) {
     for (const listener of globalPingListeners) listener();
   }
+}
+
+async function buildAllNodePingLinesMap(
+  hours: number,
+  clientUuids: string[],
+  signal?: AbortSignal,
+): Promise<Map<string, HomepagePingLine[]>> {
+  const normalizedUuids = normalizeVisibleUuids(clientUuids);
+  const allMap = new Map<string, HomepagePingLine[]>();
+  if (normalizedUuids.length === 0) return allMap;
+
+  try {
+    const overview = await withTimeoutSignal(
+      (requestSignal) =>
+        getPingOverview(hours, undefined, {
+          signal: requestSignal,
+          entityIds: normalizedUuids,
+          includeStats: true,
+        }),
+      PING_REQUEST_TIMEOUT_MS,
+      signal,
+    );
+
+    for (const uuid of normalizedUuids) {
+      const clientRecords = overview.records.filter((r) => r.client === uuid);
+      const taskIds = new Set<number>();
+      for (const rec of clientRecords) taskIds.add(rec.task_id);
+      for (const task of overview.tasks) {
+        if (task.clients.includes(uuid)) taskIds.add(task.id);
+      }
+      if (taskIds.size === 0) continue;
+
+      const sortedTaskIds = Array.from(taskIds).sort((a, b) => a - b);
+      const nodeLines: HomepagePingLine[] = [];
+      for (const tId of sortedTaskIds) {
+        const taskRecords = clientRecords.filter((r) => r.task_id === tId);
+        const taskItems = buildPingOverviewItems(
+          tId,
+          taskRecords,
+          overview.stats,
+          overview.intervalSeconds,
+        );
+        const item = taskItems.get(uuid) ?? assignedEmptyPing(uuid, "ready");
+        const taskObj = overview.tasks.find((t) => t.id === tId);
+        nodeLines.push({
+          ...item,
+          taskId: tId,
+          taskName: taskObj?.name || `线路 #${tId}`,
+          carrier: taskObj?.carrier ?? null,
+          family: taskObj?.family ?? null,
+          isAssigned: true,
+          loadState: "ready",
+        });
+      }
+      if (nodeLines.length > 0) {
+        allMap.set(uuid, nodeLines);
+      }
+    }
+  } catch {
+    // 容错：主 overview 仍照常渲染
+  }
+  return allMap;
 }
 
 async function refreshPingOverview() {
@@ -1255,6 +1390,11 @@ async function refreshPingOverview() {
       },
     );
     if (isCurrent()) {
+      let resolvedAllLines = next.allLines;
+      if (scheduledIncludeAllLines && !resolvedAllLines) {
+        resolvedAllLines = await buildAllNodePingLinesMap(1, scheduledVisibleUuids, signal);
+      }
+      if (!isCurrent()) return;
       const hasRequestedTasks = next.assignmentKey.length > 0;
       const nextStatus: PingOverviewLoadState = !hasRequestedTasks
         ? "ready"
@@ -1269,6 +1409,7 @@ async function refreshPingOverview() {
         {
           status: nextStatus,
           isRefreshing: false,
+          allLines: resolvedAllLines,
         },
       );
       if (nextStatus === "ready") {
@@ -1310,10 +1451,11 @@ function ensurePingOverviewStarted(
   visibleUuids: string[],
   bindings: HomepagePingTaskBindings,
   multiTaskIds: number[],
+  includeAllLines = false,
 ) {
   const normalizedVisibleUuids = normalizeVisibleUuids(visibleUuids);
   const visibleKey = normalizedVisibleUuids.join("|");
-  const selectionKey = `${stringifyBindings(bindings)}|multi:${multiTaskIds.join(",")}`;
+  const selectionKey = `${stringifyBindings(bindings)}|multi:${multiTaskIds.join(",")}|all:${includeAllLines ? 1 : 0}`;
 
   if (
     scheduledVisibleKey !== visibleKey ||
@@ -1323,6 +1465,7 @@ function ensurePingOverviewStarted(
     scheduledVisibleKey = visibleKey;
     scheduledBindings = bindings;
     scheduledMultiTaskIds = multiTaskIds;
+    scheduledIncludeAllLines = includeAllLines;
     scheduledSelectionKey = selectionKey;
 
     pingAbortController?.abort();
@@ -1397,6 +1540,14 @@ function getPingLinesSnapshot(uuid: string) {
   return pingOverviewState.multiLines.get(uuid) ?? EMPTY_PING_LINES;
 }
 
+function getAllPingLinesSnapshot(uuid: string) {
+  return (
+    pingOverviewState.allLines.get(uuid) ??
+    pingOverviewState.multiLines.get(uuid) ??
+    EMPTY_PING_LINES
+  );
+}
+
 export function useHomepagePingOverview(viewMode: NodeViewMode) {
   const { data: me } = useAuth();
   const visibleUuids = useVisibleNodeUuids(me?.logged_in === true);
@@ -1444,6 +1595,7 @@ export function useHomepagePingOverview(viewMode: NodeViewMode) {
       effectiveUuids,
       requestedBindings,
       requestedMultiTaskIds,
+      themeSettings.showTriNetDetails,
     );
     return () => {
       activeConsumers -= 1;
@@ -1459,6 +1611,7 @@ export function useHomepagePingOverview(viewMode: NodeViewMode) {
     requestedMultiTaskIds,
     hasRequestedVisiblePing,
     themeSettings.isReady,
+    themeSettings.showTriNetDetails,
   ]);
 }
 
@@ -1489,6 +1642,22 @@ export function useNodePingOverviewLines(
   );
   const getSnapshot = useCallback(
     () => (uuid && enabled ? getPingLinesSnapshot(uuid) : EMPTY_PING_LINES),
+    [enabled, uuid],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+export function useNodeAllPingLines(
+  uuid: string,
+  enabled = true,
+): HomepagePingLine[] {
+  const subscribe = useCallback(
+    (cb: Listener) =>
+      uuid && enabled ? subscribeToPingItem(uuid, cb) : () => undefined,
+    [enabled, uuid],
+  );
+  const getSnapshot = useCallback(
+    () => (uuid && enabled ? getAllPingLinesSnapshot(uuid) : EMPTY_PING_LINES),
     [enabled, uuid],
   );
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);

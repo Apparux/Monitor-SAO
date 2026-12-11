@@ -123,6 +123,34 @@
       "default": true
     },
     {
+      "key": "showNodeTags",
+      "type": "boolean",
+      "label": "显示标签",
+      "help": "在服务器卡片标题下方展示自定义标签胶囊",
+      "default": true
+    },
+    {
+      "key": "showIpStack",
+      "type": "boolean",
+      "label": "显示 V4/V6",
+      "help": "在服务器卡片标题下方展示公网 IPv4 / IPv6 徽标",
+      "default": true
+    },
+    {
+      "key": "showRouteBadges",
+      "type": "boolean",
+      "label": "显示回程线路",
+      "help": "在节点卡片中展示三网回程线路胶囊与重测按钮",
+      "default": true
+    },
+    {
+      "key": "showTriNetDetails",
+      "type": "boolean",
+      "label": "显示三网详情",
+      "help": "在卡片详情区展示三网 v4/v6 延迟、丢包与回程检测信息",
+      "default": true
+    },
+    {
       "key": "enableHomeSort",
       "type": "boolean",
       "label": "访客排序",

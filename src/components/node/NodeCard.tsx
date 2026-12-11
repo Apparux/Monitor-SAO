@@ -40,11 +40,19 @@ import {
   TRAFFIC_SLIVER_RATIO,
 } from "./nodeCardShared";
 import { IpStackBadges } from "./IpStackBadges";
+import { NodeRouteBar } from "./NodeRouteBar";
+import { NodeTriNetDetails } from "./NodeTriNetDetails";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
 import { MultiPingStatus } from "./MultiPingStatus";
 import { formatHealthBucketTooltip } from "./pingBucketText";
 import { clsx } from "clsx";
-import type { NodeInfo, NodeMetrics, PingOverviewBucket, PingOverviewItem, TrafficTrendSample } from "@/types/komari";
+import type {
+  NodeInfo,
+  NodeMetrics,
+  PingOverviewBucket,
+  PingOverviewItem,
+  TrafficTrendSample,
+} from "@/types/komari";
 import type { ByteRateDisplay } from "@/utils/format";
 import { HomeInstanceLink } from "./HomeInstanceLink";
 
@@ -70,7 +78,7 @@ export const NodeCard = memo(function NodeCard({
     () => buildTrafficQuotaSegmentColors(themeSettings.trafficSpectrumColors),
     [themeSettings.trafficSpectrumColors],
   );
-  const model = useNodeCardModel(uuid, { includeMultiPing: true });
+  const model = useNodeCardModel(uuid, { includeMultiPing: true, includeTriNet: true });
 
   if (!model.node) {
     return (
@@ -89,6 +97,11 @@ export const NodeCard = memo(function NodeCard({
     ping,
     pingBuckets,
     homepagePingLines,
+    allPingLines,
+    nodeTags,
+    hasIpv4,
+    hasIpv6,
+    route,
     footerTags,
     subtitle,
     expire,
@@ -107,7 +120,13 @@ export const NodeCard = memo(function NodeCard({
     osName,
   } = model;
   const showConnections = themeSettings.isReady && themeSettings.showConnections;
+  const showNodeTags = themeSettings.showNodeTags;
+  const showIpStack = themeSettings.showIpStack;
+  const showRouteBadges = themeSettings.showRouteBadges;
+  const showTriNetDetails = themeSettings.showTriNetDetails;
   const isLayered = themeSettings.serverCardTemplate === "layered";
+  // 节点自定义 tags 已在标题下方展示时，底部仅保留价格或非重复旧标签
+  const visibleFooterTags = showNodeTags && nodeTags.length === 0 ? footerTags : [];
 
   if (isLayered) {
     return (
@@ -120,9 +139,16 @@ export const NodeCard = memo(function NodeCard({
             <NodeCardHeader
               node={node}
               subtitle={subtitle}
+              nodeTags={showNodeTags ? nodeTags : []}
+              hasIpv4={showIpStack ? hasIpv4 : false}
+              hasIpv6={showIpStack ? hasIpv6 : false}
               osName={osName}
               showTodayTraffic={showTodayTraffic}
             />
+
+            {showRouteBadges && route && (
+              <NodeRouteBar uuid={node.uuid} route={route} density="large" />
+            )}
 
             <div className="server-card-stack">
               <NodeMetricSection
@@ -170,14 +196,22 @@ export const NodeCard = memo(function NodeCard({
               expire={expire}
               expireColor={expireColor}
               uptime={uptime}
-              footerTags={footerTags}
+              footerTags={visibleFooterTags}
               renewalPrice={renewalPrice}
             />
           </div>
         </div>
 
         <div className="server-card-layered-bottom">
-          {homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
+          {showTriNetDetails ? (
+            <NodeTriNetDetails
+              uuid={node.uuid}
+              route={route}
+              pingLines={allPingLines}
+              density="large"
+              className="layered-tri-net"
+            />
+          ) : homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
             <MultiPingStatus
               lines={homepagePingLines}
               density="large"
@@ -208,9 +242,16 @@ export const NodeCard = memo(function NodeCard({
         <NodeCardHeader
           node={node}
           subtitle={subtitle}
+          nodeTags={showNodeTags ? nodeTags : []}
+          hasIpv4={showIpStack ? hasIpv4 : false}
+          hasIpv6={showIpStack ? hasIpv6 : false}
           osName={osName}
           showTodayTraffic={showTodayTraffic}
         />
+
+        {showRouteBadges && route && (
+          <NodeRouteBar uuid={node.uuid} route={route} density="large" />
+        )}
 
         <div className="server-card-stack">
           <NodeMetricSection
@@ -253,7 +294,15 @@ export const NodeCard = memo(function NodeCard({
             </div>
           )}
 
-          {homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
+          {showTriNetDetails ? (
+            <NodeTriNetDetails
+              uuid={node.uuid}
+              route={route}
+              pingLines={allPingLines}
+              density="large"
+              className="card-metric-section"
+            />
+          ) : homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
             <MultiPingStatus
               lines={homepagePingLines}
               density="large"
@@ -276,7 +325,7 @@ export const NodeCard = memo(function NodeCard({
           expire={expire}
           expireColor={expireColor}
           uptime={uptime}
-          footerTags={footerTags}
+          footerTags={visibleFooterTags}
           renewalPrice={renewalPrice}
         />
       </div>
@@ -287,15 +336,24 @@ export const NodeCard = memo(function NodeCard({
 function NodeCardHeader({
   node,
   subtitle,
+  nodeTags,
+  hasIpv4,
+  hasIpv6,
   osName,
   showTodayTraffic,
 }: {
   node: NodeCardNode;
   subtitle: string;
+  nodeTags: string[];
+  hasIpv4: boolean;
+  hasIpv6: boolean;
   osName: string;
   showTodayTraffic: boolean;
 }) {
   const detailLabels = nodeDetailLinkLabels(node.name, osName);
+  const tagLowerSet = new Set(nodeTags.map((t) => t.toLowerCase()));
+  const showSubtitle = Boolean(subtitle && !tagLowerSet.has(subtitle.toLowerCase()));
+  const hasBadgeRow = nodeTags.length > 0 || showSubtitle || hasIpv4 || hasIpv6;
   return (
     <header className="server-card-header">
       <div className="server-card-title-block">
@@ -309,14 +367,19 @@ function NodeCardHeader({
             {node.name}
           </HomeInstanceLink>
         </div>
-        {(subtitle || node.ipv4 || node.ipv6) && (
+        {hasBadgeRow && (
           <div className="server-card-subtitle-row">
-            {subtitle && (
+            {nodeTags.map((tag, index) => (
+              <span key={`${tag}-${index}`} className="node-tag-pill" data-tag="gray">
+                {tag}
+              </span>
+            ))}
+            {showSubtitle && (
               <span className="server-card-subtitle" title={subtitle}>
                 {subtitle}
               </span>
             )}
-            <IpStackBadges ipv4={node.ipv4} ipv6={node.ipv6} />
+            <IpStackBadges hasIpv4={hasIpv4} hasIpv6={hasIpv6} />
           </div>
         )}
       </div>

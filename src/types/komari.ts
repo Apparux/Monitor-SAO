@@ -34,6 +34,49 @@ const looseBool = z
   })
   .catch(false);
 
+export type RouteCarrier = "ct" | "cu" | "cm";
+export type RouteFamily = "v4" | "v6";
+
+export interface NodeRouteEntry {
+  route: string | null;
+  inferred: boolean;
+}
+
+export interface NodeRouteFamilyMap {
+  ct?: NodeRouteEntry | null;
+  cu?: NodeRouteEntry | null;
+  cm?: NodeRouteEntry | null;
+}
+
+export interface NodeRouteInfo {
+  tested_at: number;
+  region?: string | null;
+  pending: boolean;
+  can_retest: boolean;
+  v4: NodeRouteFamilyMap | null;
+  v6: NodeRouteFamilyMap | null;
+}
+
+const NodeRouteEntrySchema = z.object({
+  route: z.string().nullable().default(null),
+  inferred: z.boolean().default(false),
+});
+
+const NodeRouteFamilyMapSchema = z.object({
+  ct: NodeRouteEntrySchema.nullish(),
+  cu: NodeRouteEntrySchema.nullish(),
+  cm: NodeRouteEntrySchema.nullish(),
+});
+
+export const NodeRouteInfoSchema = z.object({
+  tested_at: looseNumber.default(0),
+  region: z.string().nullish(),
+  pending: z.boolean().default(false),
+  can_retest: z.boolean().default(false),
+  v4: NodeRouteFamilyMapSchema.nullable().default(null),
+  v6: NodeRouteFamilyMapSchema.nullable().default(null),
+});
+
 export const NodeInfoSchema = z
   .object({
     uuid: z.string(),
@@ -58,6 +101,7 @@ export const NodeInfoSchema = z
     currency: looseString.default(""),
     expired_at: z.union([z.string(), z.number()]).nullish().transform((v) => (v == null ? "" : String(v))),
     tags: looseString.default(""),
+    node_tags: z.array(z.string()).default([]),
     public_remark: looseString.default(""),
     expires_in: z.number().nullable().optional(),
     last_seen_ago: z.number().nullable().optional(),
@@ -74,6 +118,9 @@ export const NodeInfoSchema = z
       .catch(undefined),
     ipv4: looseString.default(""),
     ipv6: looseString.default(""),
+    has_ipv4: z.boolean().optional(),
+    has_ipv6: z.boolean().optional(),
+    route: NodeRouteInfoSchema.nullable().optional().default(null),
     created_at: looseString.default(""),
     updated_at: looseString.default(""),
   })
@@ -260,6 +307,10 @@ export interface ThemeSettings {
   showUngroupedTab?: boolean;
   showRegionBar?: boolean;
   showCardGroup?: boolean;
+  showNodeTags?: boolean;
+  showIpStack?: boolean;
+  showRouteBadges?: boolean;
+  showTriNetDetails?: boolean;
   /** 首页右侧集群状态卡片的展示模式：经典上下双层（classic）、机架方格矩阵（nodes）。 */
   clusterOverviewMode?: "classic" | "nodes";
   /** 是否允许点击集群状态卡片在趋势大盘与方格矩阵之间 3D 双面翻转（默认开启） */
@@ -409,6 +460,8 @@ export const PingTaskSchema = z
     type: z.string().default("icmp"),
     target: z.string().default(""),
     weight: z.number().default(0),
+    carrier: z.enum(["ct", "cu", "cm"]).nullable().optional(),
+    family: z.enum(["v4", "v6"]).nullable().optional(),
   })
   .passthrough();
 
@@ -480,6 +533,8 @@ export interface PingOverviewItem {
 export interface HomepagePingLine extends PingOverviewItem {
   taskId: number;
   taskName: string;
+  carrier?: RouteCarrier | null;
+  family?: RouteFamily | null;
 }
 
 export interface HomepagePingDisplayLine extends HomepagePingLine {

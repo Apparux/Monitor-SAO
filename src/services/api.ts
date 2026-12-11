@@ -9,6 +9,8 @@ import type {
   PingTask,
   PingTaskStats,
   PublicConfig,
+  RouteCarrier,
+  RouteFamily,
   ThemeSettings,
 } from "@/types/komari";
 import {
@@ -18,13 +20,15 @@ import {
   type MonitorHistoryPoint,
   type MonitorMe,
   type MonitorMetricsHistoryResponse,
+  type MonitorProbeMeta,
 } from "@/types/monitor";
+import { isRouteCarrier, isRouteFamily } from "@/utils/routeProbe";
 import {
   getLocalThemeSettings,
   replaceLocalThemeSettings,
   saveLocalThemeSettings,
 } from "@/services/themeSettingsStore";
-import { getRawNode } from "@/services/wsStore";
+import { getRawNode, markNodeRoutePending } from "@/services/wsStore";
 import {
   THEME_CONFIG_KEYS,
   THEME_CONFIG_KEYS_SET,
@@ -189,6 +193,10 @@ async function rawApiFetch<T>(path: string, options?: RequestOptions & RequestIn
           errText = `需要登录或权限不足（HTTP ${res.status}）`;
         } else if (res.status === 404) {
           errText = `请求的资源不存在（HTTP 404）`;
+        } else if (res.status === 409) {
+          errText = `节点当前离线或状态冲突（HTTP 409）`;
+        } else if (res.status === 429) {
+          errText = `操作过于频繁，请稍后再试（HTTP 429）`;
         } else {
           errText = res.statusText || `请求失败（HTTP ${res.status}）`;
         }
@@ -197,6 +205,19 @@ async function rawApiFetch<T>(path: string, options?: RequestOptions & RequestIn
     }
 
     if (res.status === 204) {
+      return undefined as T;
+    }
+
+    if (res.status === 202) {
+      if (typeof res.text === "function") {
+        const raw = await res.text().catch(() => "");
+        if (!raw.trim()) return undefined as T;
+        try {
+          return JSON.parse(raw) as T;
+        } catch {
+          return undefined as T;
+        }
+      }
       return undefined as T;
     }
 
@@ -637,6 +658,34 @@ function resolveMonitorPingLoss(
   return resolveMonitorPingValue(latency, loss) < 0 ? 100 : 0;
 }
 
+function extractProbeDescriptor(
+  idStr: string,
+  rawProbe: string | MonitorProbeMeta | undefined,
+  data: MonitorMetricsHistoryResponse,
+): { name: string; carrier: RouteCarrier | null; family: RouteFamily | null } {
+  const id = Number(idStr);
+  const metaFromMap = data.probe_meta?.[idStr];
+  const metaFromTasks = Array.isArray(data.tasks)
+    ? data.tasks.find((item) => item.id === id)
+    : undefined;
+  const probeObj = rawProbe && typeof rawProbe === "object" ? rawProbe : undefined;
+
+  const rawName =
+    typeof rawProbe === "string"
+      ? rawProbe
+      : probeObj?.name ?? metaFromMap?.name ?? metaFromTasks?.name;
+  const rawCarrier =
+    probeObj?.carrier ?? metaFromMap?.carrier ?? metaFromTasks?.carrier ?? null;
+  const rawFamily =
+    probeObj?.family ?? metaFromMap?.family ?? metaFromTasks?.family ?? null;
+
+  return {
+    name: rawName || `线路 #${idStr}`,
+    carrier: isRouteCarrier(rawCarrier) ? rawCarrier : null,
+    family: isRouteFamily(rawFamily) ? rawFamily : null,
+  };
+}
+
 /**
  * 获取节点历史 Ping 记录与探测任务
  * GET /api/nodes/{id}/metrics?hours={hours}&points=300&series=ping
@@ -662,18 +711,21 @@ export async function getPingRecords(
     const intervalSeconds =
       typeof data.step === "number" && data.step > 0 ? data.step : undefined;
 
-    const tasks: PingTask[] = Object.entries(data.probes ?? {}).map(([idStr, name]) => {
+    const tasks: PingTask[] = Object.entries(data.probes ?? {}).map(([idStr, rawProbe]) => {
       const id = Number(idStr);
       const loss = data.loss?.[idStr] ?? 0;
+      const descriptor = extractProbeDescriptor(idStr, rawProbe, data);
       return {
         id,
-        name,
+        name: descriptor.name,
         interval: intervalSeconds ?? 60,
         loss,
         clients: [uuid],
         type: "icmp",
         target: "",
         weight: 0,
+        carrier: descriptor.carrier,
+        family: descriptor.family,
       };
     });
 
@@ -790,22 +842,27 @@ export async function getPingOverview(
           detectedStep = detectedStep == null ? step : Math.max(detectedStep, step);
         }
         if (data.probes) {
-          for (const [idStr, name] of Object.entries(data.probes)) {
+          for (const [idStr, rawProbe] of Object.entries(data.probes)) {
             const id = Number(idStr);
+            const descriptor = extractProbeDescriptor(idStr, rawProbe, data);
             if (!taskMap.has(id)) {
               taskMap.set(id, {
                 id,
-                name: name || `线路 #${id}`,
+                name: descriptor.name,
                 interval: step ?? 60,
                 loss: data.loss?.[idStr] ?? 0,
                 clients: [uuid],
                 type: "icmp",
                 target: "",
                 weight: 0,
+                carrier: descriptor.carrier,
+                family: descriptor.family,
               });
             } else {
               const item = taskMap.get(id)!;
               if (!item.clients.includes(uuid)) item.clients.push(uuid);
+              if (!item.carrier && descriptor.carrier) item.carrier = descriptor.carrier;
+              if (!item.family && descriptor.family) item.family = descriptor.family;
             }
           }
         }
@@ -1225,6 +1282,8 @@ export async function getAdminPingTasks(_options?: RequestOptions): Promise<Ping
             target: typeof t.target === "string" ? t.target : "",
             // 若后台未定义特定 weight，则默认继承后台列表本身的实际排列索引 (idx)，完整保留后台拖拽后的顺序！
             weight: rawWeight ?? idx,
+            carrier: isRouteCarrier(t.carrier) ? t.carrier : null,
+            family: isRouteFamily(t.family) ? t.family : null,
           };
         })
         .filter((t) => Number.isFinite(t.id) && t.id > 0);
@@ -1247,13 +1306,14 @@ export async function getAdminPingTasks(_options?: RequestOptions): Promise<Ping
               _options,
             );
             if (data?.probes) {
-              for (const [idStr, name] of Object.entries(data.probes)) {
+              for (const [idStr, rawProbe] of Object.entries(data.probes)) {
                 const id = Number(idStr);
                 if (!Number.isFinite(id) || id <= 0) continue;
+                const descriptor = extractProbeDescriptor(idStr, rawProbe, data);
                 if (!probeMap.has(id)) {
                   probeMap.set(id, {
                     id,
-                    name: name || `线路 #${id}`,
+                    name: descriptor.name,
                     clients: new Set(),
                   });
                 }
@@ -1286,5 +1346,54 @@ export async function getAdminPingTasks(_options?: RequestOptions): Promise<Ping
   }
 
   return [];
+}
+
+/**
+ * 触发节点回程线路立即重测：
+ * - 登录态调用 POST /api/nodes/{id}/route-test（冷却 60 秒）
+ * - 访客态调用 POST /api/public/nodes/{id}/route-test（冷却 30 分钟，需后台开启 route_public_retest）
+ * - 409 表示节点离线，429 表示冷却中，202 表示已下发并立即乐观置 pending=true。
+ */
+export async function triggerNodeRouteTest(
+  uuid: string,
+  isLoggedIn: boolean,
+  options?: RequestOptions,
+): Promise<void> {
+  const encodedId = encodeURIComponent(uuid);
+  const path = isLoggedIn
+    ? `/api/nodes/${encodedId}/route-test`
+    : `/api/public/nodes/${encodedId}/route-test`;
+
+  try {
+    await rawApiFetch<unknown>(path, {
+      ...options,
+      method: "POST",
+    });
+    markNodeRoutePending(uuid);
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      if (error.status === 409) {
+        throw new ApiRequestError(
+          error.message && !error.message.includes("HTTP 409")
+            ? error.message
+            : "节点当前离线，无法执行回程检测",
+          409,
+          path,
+        );
+      }
+      if (error.status === 429) {
+        throw new ApiRequestError(
+          error.message && !error.message.includes("HTTP 429")
+            ? error.message
+            : isLoggedIn
+              ? "重测冷却中，同节点 60 秒内仅可触发一次"
+              : "重测冷却中，访客每 30 分钟仅可触发一次",
+          429,
+          path,
+        );
+      }
+    }
+    throw error;
+  }
 }
 

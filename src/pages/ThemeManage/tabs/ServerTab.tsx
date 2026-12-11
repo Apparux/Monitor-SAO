@@ -286,6 +286,34 @@ export function ServerTab({
                     onPatch={patch}
                   />
                   <ToggleRow
+                    field="showNodeTags"
+                    title="显示标签"
+                    desc="在服务器卡片标题下方展示自定义标签胶囊。"
+                    checked={draft.showNodeTags}
+                    onPatch={patch}
+                  />
+                  <ToggleRow
+                    field="showIpStack"
+                    title="显示 V4/V6"
+                    desc="在服务器卡片标题下方展示公网 IPv4 / IPv6 徽标。"
+                    checked={draft.showIpStack}
+                    onPatch={patch}
+                  />
+                  <ToggleRow
+                    field="showRouteBadges"
+                    title="显示回程线路"
+                    desc="在节点卡片展示三网回程线路胶囊与重测状态。"
+                    checked={draft.showRouteBadges}
+                    onPatch={patch}
+                  />
+                  <ToggleRow
+                    field="showTriNetDetails"
+                    title="显示三网详情"
+                    desc="在卡片详情区展示三网 v4/v6 延迟、丢包与回程时间。"
+                    checked={draft.showTriNetDetails}
+                    onPatch={patch}
+                  />
+                  <ToggleRow
                     field="compactShowTrafficTotal"
                     title="累计流量"
                     desc="在紧凑卡片中展示月度或累计总流量。"

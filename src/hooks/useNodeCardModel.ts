@@ -4,6 +4,7 @@ import { useHourlyClock, useMinuteClock } from "@/hooks/useClock";
 import { useNodeCardSnapshots } from "@/hooks/useNode";
 import {
   buildPingBuckets,
+  useNodeAllPingLines,
   useNodePingOverview,
   useNodePingOverviewLines,
   usePingBuckets,
@@ -36,6 +37,7 @@ import {
 interface NodeCardModelOptions {
   pingBucketCount?: number;
   includeMultiPing?: boolean;
+  includeTriNet?: boolean;
 }
 
 export function shouldRenderHomepagePingBars(
@@ -50,11 +52,13 @@ export function useNodeCardModel(
   {
     pingBucketCount,
     includeMultiPing = false,
+    includeTriNet = false,
   }: NodeCardModelOptions = {},
 ) {
   const { meta, metrics, trafficTrend } = useNodeCardSnapshots(uuid);
   const {
     showCardGroup,
+    showTriNetDetails,
     fakePingForUnbound,
     homepagePingBindings,
     enableHomepageMultiPing,
@@ -71,6 +75,7 @@ export function useNodeCardModel(
   const multiPingActive = includeMultiPing && multiPingConfigured;
   const singlePingOverview = useNodePingOverview(uuid, !multiPingConfigured);
   const realPingLines = useNodePingOverviewLines(uuid, multiPingConfigured);
+  const allPingLines = useNodeAllPingLines(uuid, includeTriNet && showTriNetDetails);
   const primaryMultiPingLine = useMemo(() => {
     if (!multiPingConfigured || multiPingActive) return undefined;
     const primaryTaskId = homepageMultiPingTaskIds[0];
@@ -145,7 +150,12 @@ export function useNodeCardModel(
 
   const metaModel = useMemo(() => {
     if (!meta) return null;
-    const tags = parseTags(meta.tags);
+    const nodeTags = Array.isArray(meta.node_tags) ? meta.node_tags : [];
+    const legacyTags = parseTags(meta.tags);
+    const tags =
+      nodeTags.length > 0
+        ? nodeTags.map((label) => ({ label, color: "gray" }))
+        : legacyTags;
     const group = showCardGroup ? meta.group : undefined;
     const subtitleParts = [group, meta.public_remark]
       .map((part) => part?.trim())
@@ -161,9 +171,13 @@ export function useNodeCardModel(
           ? [{ label: group, color: "gray" }]
           : [];
     return {
+      nodeTags,
       tags,
       footerTags: fallbackFooterTags,
       compactFooterTags,
+      hasIpv4: meta.has_ipv4 ?? Boolean(meta.ipv4),
+      hasIpv6: meta.has_ipv6 ?? Boolean(meta.ipv6),
+      route: meta.route ?? null,
       subtitle: joinDisplayParts(subtitleParts),
       expire: formatExpireDays(meta.expired_at, now, meta.expires_in),
       expireColor: getExpireTextColor(meta.expired_at, now, meta.expires_in),
@@ -216,6 +230,7 @@ export function useNodeCardModel(
         ping,
         pingBuckets,
         homepagePingLines,
+        allPingLines,
       };
     }
 
@@ -254,6 +269,7 @@ export function useNodeCardModel(
       ping,
       pingBuckets,
       homepagePingLines,
+      allPingLines,
       traffic,
       ...metaModel,
       ...pingModel,
@@ -265,6 +281,7 @@ export function useNodeCardModel(
       isOffline: metrics.online === false,
     };
   }, [
+    allPingLines,
     homepagePingLines,
     meta,
     metrics,
