@@ -1,0 +1,126 @@
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { HomepagePingLine, NodeRouteInfo } from "@/types/komari";
+
+vi.mock("@/components/node/LatencyBars", () => ({
+  LatencyBars: () => <div data-testid="latency-bars" />,
+}));
+
+vi.mock("@/components/node/QualityBars", () => ({
+  QualityBars: () => <div data-testid="quality-bars" />,
+}));
+
+import { NodeTriNetDetails } from "@/components/node/NodeTriNetDetails";
+
+function renderTriNet(props: Parameters<typeof NodeTriNetDetails>[0]) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <NodeTriNetDetails {...props} />
+    </QueryClientProvider>,
+  );
+}
+
+const V4_ONLY_ROUTE: NodeRouteInfo = {
+  tested_at: 1765359000,
+  region: "福建",
+  pending: false,
+  can_retest: true,
+  v4: {
+    ct: { route: "163", inferred: false },
+    cu: { route: "4837", inferred: false },
+    cm: { route: "CMI", inferred: false },
+  },
+  v6: null,
+};
+
+const V6_ONLY_ROUTE: NodeRouteInfo = {
+  tested_at: 1765359000,
+  region: "福建",
+  pending: false,
+  can_retest: true,
+  v4: null,
+  v6: {
+    ct: { route: "9929", inferred: false },
+    cu: { route: "9929", inferred: false },
+    cm: { route: "CMIN2", inferred: false },
+  },
+};
+
+const DUAL_ROUTE: NodeRouteInfo = {
+  ...V4_ONLY_ROUTE,
+  v6: V6_ONLY_ROUTE.v6,
+};
+
+const V4_PING_LINES: HomepagePingLine[] = [
+  {
+    client: "n1",
+    taskId: 1,
+    taskName: "福建电信",
+    carrier: "ct",
+    family: "v4",
+    isAssigned: true,
+    loadState: "ready",
+    lastValue: 161,
+    samples: [],
+    max: 180,
+    loss: 0,
+  },
+];
+
+describe("NodeTriNetDetails", () => {
+  it("hides all three V6 rows for V4-only nodes", () => {
+    const html = renderTriNet({
+      uuid: "v4-only",
+      route: V4_ONLY_ROUTE,
+      hasIpv4: true,
+      hasIpv6: false,
+      pingLines: V4_PING_LINES,
+    });
+
+    expect(html.match(/class="tri-net-row"/g)).toHaveLength(3);
+    expect(html).toContain("福建电信");
+    expect(html).toContain("福建联通");
+    expect(html).toContain("福建移动");
+    expect(html).not.toContain("福建电信V6");
+    expect(html).not.toContain("福建联通V6");
+    expect(html).not.toContain("福建移动V6");
+  });
+
+  it("renders all 6 rows for dual-stack nodes", () => {
+    const html = renderTriNet({
+      uuid: "dual-stack",
+      route: DUAL_ROUTE,
+      hasIpv4: true,
+      hasIpv6: true,
+      pingLines: V4_PING_LINES,
+    });
+
+    expect(html.match(/class="tri-net-row"/g)).toHaveLength(6);
+    expect(html).toContain("福建电信");
+    expect(html).toContain("福建电信V6");
+    expect(html).toContain("福建联通V6");
+    expect(html).toContain("福建移动V6");
+  });
+
+  it("renders only the 3 V6 rows for pure V6 nodes", () => {
+    const html = renderTriNet({
+      uuid: "v6-only",
+      route: V6_ONLY_ROUTE,
+      hasIpv4: false,
+      hasIpv6: true,
+      pingLines: [],
+    });
+
+    expect(html.match(/class="tri-net-row"/g)).toHaveLength(3);
+    expect(html).toContain("福建电信V6");
+    expect(html).toContain("福建联通V6");
+    expect(html).toContain("福建移动V6");
+    expect(html).not.toContain(">福建电信<");
+    expect(html).not.toContain(">福建联通<");
+    expect(html).not.toContain(">福建移动<");
+  });
+});

@@ -10,6 +10,7 @@ import {
   resolveTriNetRowLabel,
   sanitizeNodeRoute,
   sanitizeNodeTags,
+  selectVisibleTriNetSlots,
   TRI_NET_SLOTS,
 } from "@/utils/routeProbe";
 import { convertMonitorNodeToInfo, safeMonitorNodes } from "@/types/monitor";
@@ -206,6 +207,112 @@ describe("routeProbe utilities", () => {
       }),
     ).toBeNull();
     expect(resolvePingLineRouteEntry(null, { taskName: "福建电信" })).toBeNull();
+  });
+
+  it("selects visible tri-net slots based on v4/v6 capability, routes, and matched pings", () => {
+    const v4Route = {
+      tested_at: 1765359000,
+      region: "福建",
+      pending: false,
+      can_retest: true,
+      v4: {
+        ct: { route: "163", inferred: false },
+        cu: { route: "4837", inferred: false },
+        cm: { route: "CMI", inferred: false },
+      },
+      v6: null,
+    };
+    const v6OnlyRoute = {
+      tested_at: 1765359000,
+      region: "福建",
+      pending: false,
+      can_retest: true,
+      v4: null,
+      v6: {
+        ct: { route: "9929", inferred: false },
+        cu: { route: "9929", inferred: false },
+        cm: { route: "CMIN2", inferred: false },
+      },
+    };
+    const dualRoute = { ...v4Route, v6: v6OnlyRoute.v6 };
+
+    // V4 单栈：隐藏 V6 三行，仅显示 V4 三行
+    expect(
+      selectVisibleTriNetSlots({
+        hasIpv4: true,
+        hasIpv6: false,
+        route: v4Route,
+        matchedPingLines: new Map(),
+      }).map((s) => s.key),
+    ).toEqual(["ct:v4", "cu:v4", "cm:v4"]);
+
+    // 空 v6 对象不误判为支持 V6
+    expect(
+      selectVisibleTriNetSlots({
+        hasIpv4: true,
+        hasIpv6: false,
+        route: { ...v4Route, v6: { ct: { route: null, inferred: false } } },
+        matchedPingLines: new Map(),
+      }).map((s) => s.key),
+    ).toEqual(["ct:v4", "cu:v4", "cm:v4"]);
+
+    // 双栈：完整显示 6 行（即使尚未测出 v6 回程）
+    expect(
+      selectVisibleTriNetSlots({
+        hasIpv4: true,
+        hasIpv6: true,
+        route: v4Route,
+        matchedPingLines: new Map(),
+      }).map((s) => s.key),
+    ).toEqual(["ct:v4", "cu:v4", "cm:v4", "ct:v6", "cu:v6", "cm:v6"]);
+
+    // 即使 hasIpv6=false，存在 v6 回程结果或已匹配 v6 ping 也显示 6 行
+    expect(
+      selectVisibleTriNetSlots({
+        hasIpv4: true,
+        hasIpv6: false,
+        route: dualRoute,
+        matchedPingLines: new Map(),
+      }),
+    ).toHaveLength(6);
+    expect(
+      selectVisibleTriNetSlots({
+        hasIpv4: true,
+        hasIpv6: false,
+        route: v4Route,
+        matchedPingLines: new Map([
+          ["ct:v6", makePingLine({ taskId: 4, taskName: "福建电信V6", carrier: "ct", family: "v6" })],
+        ]),
+      }),
+    ).toHaveLength(6);
+
+    // 纯 V6 节点：隐藏 V4 三行，仅显示 V6 三行
+    expect(
+      selectVisibleTriNetSlots({
+        hasIpv4: false,
+        hasIpv6: true,
+        route: v6OnlyRoute,
+        matchedPingLines: new Map(),
+      }).map((s) => s.key),
+    ).toEqual(["ct:v6", "cu:v6", "cm:v6"]);
+
+    // 纯 V6 标记但存在 v4 回程或 v4 ping 时保留 6 行
+    expect(
+      selectVisibleTriNetSlots({
+        hasIpv4: false,
+        hasIpv6: true,
+        route: dualRoute,
+        matchedPingLines: new Map(),
+      }),
+    ).toHaveLength(6);
+
+    // 未知状态：保留 V4 三行、隐藏 V6 三行
+    expect(
+      selectVisibleTriNetSlots({
+        route: null,
+        matchedPingLines: new Map(),
+      }).map((s) => s.key),
+    ).toEqual(["ct:v4", "cu:v4", "cm:v4"]);
   });
 
   it("formats tested_at timestamp as MM/DD HH:mm", () => {

@@ -436,6 +436,8 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
           <NodeTriNetDetails
             uuid={node.uuid}
             route={route}
+            hasIpv4={hasIpv4}
+            hasIpv6={hasIpv6}
             pingLines={allPingLines}
             density="large"
           />

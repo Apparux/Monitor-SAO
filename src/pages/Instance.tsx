@@ -82,9 +82,13 @@ function RangeSelector({
 function InstanceTriNetSection({
   uuid,
   route,
+  hasIpv4,
+  hasIpv6,
 }: {
   uuid: string;
   route: NodeRouteInfo | null | undefined;
+  hasIpv4: boolean;
+  hasIpv6: boolean;
 }) {
   const overviewLines = useNodeAllPingLines(uuid, true);
   // 详情页始终拉取该节点完整的单节点 ping 任务（含 v4/v6），避免只命中首页 multiLines 缓存子集；
@@ -119,7 +123,14 @@ function InstanceTriNetSection({
 
   return (
     <InstancePanel kicker="三网质量" title="三网回程与延迟">
-      <NodeTriNetDetails uuid={uuid} route={route} pingLines={pingLines} density="large" />
+      <NodeTriNetDetails
+        uuid={uuid}
+        route={route}
+        hasIpv4={hasIpv4}
+        hasIpv6={hasIpv6}
+        pingLines={pingLines}
+        density="large"
+      />
     </InstancePanel>
   );
 }
@@ -208,7 +219,12 @@ export function Instance() {
       <InstanceHomeLink />
       <InstanceDetails uuid={uuid} onNodeReady={alignCharts} />
       {themeSettings.showTriNetDetails && (
-        <InstanceTriNetSection uuid={uuid} route={meta.route} />
+        <InstanceTriNetSection
+          uuid={uuid}
+          route={meta.route}
+          hasIpv4={meta.has_ipv4 ?? Boolean(meta.ipv4)}
+          hasIpv6={meta.has_ipv6 ?? Boolean(meta.ipv6)}
+        />
       )}
       <div ref={chartControlsRef} className="instance-chart-controls">
         <div className="instance-segmented">

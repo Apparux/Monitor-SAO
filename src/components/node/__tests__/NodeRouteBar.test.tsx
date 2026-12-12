@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { IpStackBadges } from "@/components/node/IpStackBadges";
 import { NodeRouteBar } from "@/components/node/NodeRouteBar";
 import type { NodeRouteInfo } from "@/types/komari";
 
@@ -127,5 +128,81 @@ describe("NodeRouteBar", () => {
     expect(html).toContain(">V4<");
     expect(html).toContain(">V6<");
     expect(html).not.toContain('aria-label="重新检测回程线路"');
+  });
+
+  it("merges leading tags/group/V4 badge and single-stack route pills into one row", () => {
+    const route: NodeRouteInfo = {
+      tested_at: 1765359000,
+      region: "福建",
+      pending: false,
+      can_retest: true,
+      v4: V4_ROUTES,
+      v6: null,
+    };
+
+    const html = renderRouteBar({
+      uuid: "merged-single",
+      route,
+      density: "large",
+      leading: (
+        <>
+          <span className="node-tag-pill" data-tag="gray">线路机</span>
+          <span className="server-card-subtitle">生产</span>
+          <IpStackBadges hasIpv4={true} hasIpv6={false} />
+        </>
+      ),
+    });
+
+    expect(html).toContain("route-bar-items");
+    expect(html).not.toContain("route-family-switch");
+    const tagIdx = html.indexOf("线路机");
+    const groupIdx = html.indexOf("生产");
+    const v4Idx = html.indexOf(">V4<");
+    const routeIdx = html.indexOf("CN2 GIA*");
+    const statusIdx = html.indexOf("route-bar-status");
+    expect(tagIdx).toBeGreaterThan(-1);
+    expect(groupIdx).toBeGreaterThan(tagIdx);
+    expect(v4Idx).toBeGreaterThan(groupIdx);
+    expect(routeIdx).toBeGreaterThan(v4Idx);
+    expect(statusIdx).toBeGreaterThan(routeIdx);
+  });
+
+  it("merges leading V4/V6 badges with dual-stack switcher and route pills", () => {
+    const route: NodeRouteInfo = {
+      tested_at: 1765359000,
+      region: "福建",
+      pending: false,
+      can_retest: true,
+      v4: V4_ROUTES,
+      v6: V6_ROUTES,
+    };
+
+    const html = renderRouteBar({
+      uuid: "merged-dual",
+      route,
+      density: "compact",
+      leading: <IpStackBadges hasIpv4={true} hasIpv6={true} />,
+    });
+
+    expect(html).toContain("route-bar-items");
+    expect(html).toContain("ip-stack-badge");
+    expect(html).toContain("route-family-switch");
+    expect(html).toContain("CN2 GIA*");
+    expect(html.indexOf("ip-stack-badge")).toBeLessThan(html.indexOf("route-family-switch"));
+  });
+
+  it("renders leading badges alone when route is null and omits everything when both are empty", () => {
+    const leadingOnlyHtml = renderRouteBar({
+      uuid: "leading-only",
+      route: null,
+      leading: <IpStackBadges hasIpv4={true} hasIpv6={false} />,
+    });
+    expect(leadingOnlyHtml).toContain("route-bar-items");
+    expect(leadingOnlyHtml).toContain(">V4<");
+    expect(leadingOnlyHtml).not.toContain("route-capsule-pill");
+    expect(leadingOnlyHtml).not.toContain("route-bar-status");
+
+    const emptyHtml = renderRouteBar({ uuid: "empty", route: null });
+    expect(emptyHtml).toBe("");
   });
 });

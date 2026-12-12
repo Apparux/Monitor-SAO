@@ -1,4 +1,4 @@
-import { memo, useState, type MouseEvent } from "react";
+import { memo, useState, type MouseEvent, type ReactNode } from "react";
 import { Check, RefreshCw, RotateCw } from "lucide-react";
 import { clsx } from "clsx";
 import { useRouteRetest } from "@/hooks/useRouteRetest";
@@ -18,12 +18,14 @@ type RouteBarDensity = "large" | "compact" | "mini" | "list";
 export const NodeRouteBar = memo(function NodeRouteBar({
   uuid,
   route,
+  leading,
   density = "large",
   interactive = true,
   className,
 }: {
   uuid: string;
   route: NodeRouteInfo | null | undefined;
+  leading?: ReactNode;
   density?: RouteBarDensity;
   interactive?: boolean;
   className?: string;
@@ -35,8 +37,12 @@ export const NodeRouteBar = memo(function NodeRouteBar({
   const { canRetest, isPending, justCompleted, feedback, triggerRetest } =
     useRouteRetest(uuid, route);
 
-  if (!route) return null;
-  if (families.length === 0 && !isPending && !canRetest) return null;
+  const hasRouteContent = Boolean(
+    route && (families.length > 0 || isPending || canRetest),
+  );
+  const hasLeading = leading != null && leading !== false;
+
+  if (!hasRouteContent && !hasLeading) return null;
 
   const activeFamily: RouteFamily = families.includes(selectedFamily)
     ? selectedFamily
@@ -58,78 +64,85 @@ export const NodeRouteBar = memo(function NodeRouteBar({
     void triggerRetest();
   };
 
-  const showStatusAction = isPending || justCompleted || canRetest;
+  const showStatusAction = hasRouteContent && (isPending || justCompleted || canRetest);
 
   return (
     <div
       className={clsx("route-capsule-bar-wrap", `is-${density}`, className)}
       data-pending={isPending ? "true" : "false"}
     >
-      <div className="route-capsule-bar" role="group" aria-label="三网回程线路">
-        {hasBothFamilies && (
-          <div
-            className="route-family-switch is-dual"
-            role={interactive ? "tablist" : undefined}
-            aria-label="IP 协议族"
-          >
-            {interactive
-              ? (["v4", "v6"] as const).map((fam) => {
-                  const active = activeFamily === fam;
-                  return (
-                    <button
-                      key={fam}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      data-active={active ? "true" : "false"}
-                      className="route-family-btn"
-                      onClick={(event) => handleFamilyPick(event, fam)}
-                    >
-                      {fam.toUpperCase()}
-                    </button>
-                  );
-                })
-              : (["v4", "v6"] as const).map((fam) => {
-                  const active = activeFamily === fam;
-                  return (
-                    <span
-                      key={fam}
-                      data-active={active ? "true" : "false"}
-                      className="route-family-static"
-                    >
-                      {fam.toUpperCase()}
-                    </span>
-                  );
-                })}
-          </div>
-        )}
+      <div
+        className="route-capsule-bar"
+        role="group"
+        aria-label={hasRouteContent ? "三网回程线路" : "节点标签与协议栈"}
+      >
+        <div className="route-bar-items">
+          {hasLeading && leading}
 
-        <div className="route-capsules-lane">
-          {ROUTE_CARRIERS.map((carrier) => {
-            const entry = getRouteEntry(route, carrier, activeFamily);
-            const badgeText = formatRouteBadgeText(entry);
-            const tone = resolveRouteTagTone(entry?.route);
-            const displayText = badgeText ?? "—";
-            const tooltip = badgeText
-              ? `${CARRIER_FULL_LABEL[carrier]} ${activeFamily.toUpperCase()} 回程：${badgeText}${entry?.inferred ? "（依据骨干特征推断）" : ""}`
-              : `${CARRIER_FULL_LABEL[carrier]} ${activeFamily.toUpperCase()} 暂无回程结果`;
-            return (
-              <span
-                key={carrier}
-                className={clsx(
-                  "route-capsule-pill",
-                  !badgeText && "is-empty",
-                )}
-                data-tag={tone}
-                title={tooltip}
-              >
-                <span className="route-capsule-carrier">
-                  {CARRIER_SHORT_LABEL[carrier]}
+          {hasRouteContent && hasBothFamilies && (
+            <div
+              className="route-family-switch is-dual"
+              role={interactive ? "tablist" : undefined}
+              aria-label="IP 协议族"
+            >
+              {interactive
+                ? (["v4", "v6"] as const).map((fam) => {
+                    const active = activeFamily === fam;
+                    return (
+                      <button
+                        key={fam}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-active={active ? "true" : "false"}
+                        className="route-family-btn"
+                        onClick={(event) => handleFamilyPick(event, fam)}
+                      >
+                        {fam.toUpperCase()}
+                      </button>
+                    );
+                  })
+                : (["v4", "v6"] as const).map((fam) => {
+                    const active = activeFamily === fam;
+                    return (
+                      <span
+                        key={fam}
+                        data-active={active ? "true" : "false"}
+                        className="route-family-static"
+                      >
+                        {fam.toUpperCase()}
+                      </span>
+                    );
+                  })}
+            </div>
+          )}
+
+          {hasRouteContent &&
+            ROUTE_CARRIERS.map((carrier) => {
+              const entry = getRouteEntry(route, carrier, activeFamily);
+              const badgeText = formatRouteBadgeText(entry);
+              const tone = resolveRouteTagTone(entry?.route);
+              const displayText = badgeText ?? "—";
+              const tooltip = badgeText
+                ? `${CARRIER_FULL_LABEL[carrier]} ${activeFamily.toUpperCase()} 回程：${badgeText}${entry?.inferred ? "（依据骨干特征推断）" : ""}`
+                : `${CARRIER_FULL_LABEL[carrier]} ${activeFamily.toUpperCase()} 暂无回程结果`;
+              return (
+                <span
+                  key={carrier}
+                  className={clsx(
+                    "route-capsule-pill",
+                    !badgeText && "is-empty",
+                  )}
+                  data-tag={tone}
+                  title={tooltip}
+                >
+                  <span className="route-capsule-carrier">
+                    {CARRIER_SHORT_LABEL[carrier]}
+                  </span>
+                  <span className="route-capsule-label">{displayText}</span>
                 </span>
-                <span className="route-capsule-label">{displayText}</span>
-              </span>
-            );
-          })}
+              );
+            })}
         </div>
 
         {showStatusAction && (
@@ -177,7 +190,7 @@ export const NodeRouteBar = memo(function NodeRouteBar({
         )}
       </div>
 
-      {feedback && (
+      {hasRouteContent && feedback && (
         <div
           className={clsx("route-retest-feedback", `is-${feedback.tone}`)}
           role="alert"

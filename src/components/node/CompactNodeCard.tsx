@@ -369,7 +369,7 @@ function CompactNodeHeader({
   );
 }
 
-function CompactNodeChips({
+function buildCompactLeadingBadges({
   subtitle,
   nodeTags,
   tags,
@@ -385,54 +385,50 @@ function CompactNodeChips({
   hasIpv6: boolean;
   showNodeTags: boolean;
   showIpStack: boolean;
-}) {
-  // 节点自定义 tags 按约定在 V4/V6 左侧展示为灰色胶囊（对照截图 1）
-  const tagLowerSet = new Set(nodeTags.map((t) => t.toLowerCase()));
+}): ReactNode {
+  const visibleNodeTags = showNodeTags ? nodeTags : [];
+  const tagLowerSet = new Set(visibleNodeTags.map((t) => t.toLowerCase()));
   const showSubtitle = Boolean(subtitle && !tagLowerSet.has(subtitle.toLowerCase()));
-  const extraTags = showNodeTags && nodeTags.length === 0 ? tags : [];
+  const extraTags = showNodeTags && visibleNodeTags.length === 0 ? tags : [];
   const tagTitle = joinTagTitle(
-    nodeTags.length > 0
-      ? nodeTags.map((label) => ({ label, color: "gray" }))
+    visibleNodeTags.length > 0
+      ? visibleNodeTags.map((label) => ({ label, color: "gray" }))
       : extraTags,
   );
   const showV4 = showIpStack && hasIpv4;
   const showV6 = showIpStack && hasIpv6;
-  const hasTags = showNodeTags && (nodeTags.length > 0 || extraTags.length > 0);
+  const hasTags = visibleNodeTags.length > 0 || extraTags.length > 0;
   if (!showSubtitle && !showV4 && !showV6 && !hasTags) return null;
 
   return (
-    <div className="compact-node-chip-row">
-      {showNodeTags &&
-        nodeTags.map((tag, index) => (
-          <span
-            key={`${tag}-${index}`}
-            className="node-tag-pill"
-            data-tag="gray"
-            title={tagTitle}
-          >
-            {tag}
-          </span>
-        ))}
+    <>
+      {visibleNodeTags.map((tag, index) => (
+        <span
+          key={`${tag}-${index}`}
+          className="node-tag-pill"
+          data-tag="gray"
+          title={tagTitle}
+        >
+          {tag}
+        </span>
+      ))}
+      {extraTags.map((tag, index) => (
+        <span
+          key={`${tag.label}-${index}`}
+          className="compact-node-tag"
+          data-tag={tag.color}
+          title={tagTitle}
+        >
+          {tag.label}
+        </span>
+      ))}
       {showSubtitle && (
         <span className="compact-node-subtitle" title={subtitle}>
           {subtitle}
         </span>
       )}
       <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
-      {extraTags.length > 0 && (
-        <div className="compact-node-tag-lane" title={tagTitle}>
-          {extraTags.map((tag, index) => (
-            <span
-              key={`${tag.label}-${index}`}
-              className="compact-node-tag"
-              data-tag={tag.color}
-            >
-              {tag.label}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -793,6 +789,15 @@ export const CompactNodeCard = memo(function CompactNodeCard({
       : formatCompactUptime(node.uptime)
     : "";
   const isLayered = themeSettings.serverCardTemplate === "layered";
+  const leadingBadges = buildCompactLeadingBadges({
+    subtitle,
+    nodeTags,
+    tags: footerTags,
+    hasIpv4,
+    hasIpv6,
+    showNodeTags,
+    showIpStack,
+  });
 
   if (isLayered) {
     return (
@@ -806,18 +811,12 @@ export const CompactNodeCard = memo(function CompactNodeCard({
             osName={osName}
             showTodayTraffic={showTodayTraffic}
           />
-          <CompactNodeChips
-            subtitle={subtitle}
-            nodeTags={nodeTags}
-            tags={footerTags}
-            hasIpv4={hasIpv4}
-            hasIpv6={hasIpv6}
-            showNodeTags={showNodeTags}
-            showIpStack={showIpStack}
+          <NodeRouteBar
+            uuid={node.uuid}
+            route={showRouteBadges ? route : null}
+            leading={leadingBadges}
+            density="compact"
           />
-          {showRouteBadges && route && (
-            <NodeRouteBar uuid={node.uuid} route={route} density="compact" />
-          )}
           <CompactNodeVitals node={node} loadFraction={loadFraction} />
           <CompactNodeInfoStrip
             node={node}
@@ -844,6 +843,8 @@ export const CompactNodeCard = memo(function CompactNodeCard({
             <NodeTriNetDetails
               uuid={node.uuid}
               route={route}
+              hasIpv4={hasIpv4}
+              hasIpv6={hasIpv6}
               pingLines={allPingLines}
               density="compact"
               className="layered-tri-net"
@@ -892,18 +893,12 @@ export const CompactNodeCard = memo(function CompactNodeCard({
         osName={osName}
         showTodayTraffic={showTodayTraffic}
       />
-      <CompactNodeChips
-        subtitle={subtitle}
-        nodeTags={nodeTags}
-        tags={footerTags}
-        hasIpv4={hasIpv4}
-        hasIpv6={hasIpv6}
-        showNodeTags={showNodeTags}
-        showIpStack={showIpStack}
+      <NodeRouteBar
+        uuid={node.uuid}
+        route={showRouteBadges ? route : null}
+        leading={leadingBadges}
+        density="compact"
       />
-      {showRouteBadges && route && (
-        <NodeRouteBar uuid={node.uuid} route={route} density="compact" />
-      )}
       <CompactNodeVitals node={node} loadFraction={loadFraction} />
       <CompactNodeInfoStrip
         node={node}
@@ -927,6 +922,8 @@ export const CompactNodeCard = memo(function CompactNodeCard({
         <NodeTriNetDetails
           uuid={node.uuid}
           route={route}
+          hasIpv4={hasIpv4}
+          hasIpv6={hasIpv6}
           pingLines={allPingLines}
           density="compact"
           className="compact-tri-net-section"

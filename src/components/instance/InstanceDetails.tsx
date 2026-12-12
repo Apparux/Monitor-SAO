@@ -73,6 +73,17 @@ export function InstanceDetails({
   const showV4 = themeSettings.showIpStack && (meta.has_ipv4 ?? Boolean(meta.ipv4));
   const showV6 = themeSettings.showIpStack && (meta.has_ipv6 ?? Boolean(meta.ipv6));
   const showRouteBar = themeSettings.showRouteBadges && Boolean(meta.route);
+  const hasLeadingBadges = nodeTags.length > 0 || showV4 || showV6;
+  const leadingBadges = hasLeadingBadges ? (
+    <>
+      {nodeTags.map((tag, index) => (
+        <span key={`${tag}-${index}`} className="node-tag-pill" data-tag="gray">
+          {tag}
+        </span>
+      ))}
+      <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
+    </>
+  ) : null;
 
   return (
     <InstancePanel
@@ -84,21 +95,14 @@ export function InstanceDetails({
           : `节点当前离线${offlineDuration ? `（${offlineDuration}）` : ""}，以下展示最近一次上报的缓存数据。`
       }
     >
-      {(nodeTags.length > 0 || showV4 || showV6 || showRouteBar) && (
+      {(hasLeadingBadges || showRouteBar) && (
         <div className="instance-route-summary">
-          {(nodeTags.length > 0 || showV4 || showV6) && (
-            <div className="instance-badge-row">
-              {nodeTags.map((tag, index) => (
-                <span key={`${tag}-${index}`} className="node-tag-pill" data-tag="gray">
-                  {tag}
-                </span>
-              ))}
-              <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
-            </div>
-          )}
-          {showRouteBar && (
-            <NodeRouteBar uuid={uuid} route={meta.route} density="large" />
-          )}
+          <NodeRouteBar
+            uuid={uuid}
+            route={showRouteBar ? meta.route : null}
+            leading={leadingBadges}
+            density="large"
+          />
         </div>
       )}
       <div className="instance-info-groups">

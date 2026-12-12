@@ -485,6 +485,8 @@ export const MiniNodeCard = memo(function MiniNodeCard({
             <NodeTriNetDetails
               uuid={node.uuid}
               route={route}
+              hasIpv4={hasIpv4}
+              hasIpv6={hasIpv6}
               pingLines={allPingLines}
               density="compact"
               className="layered-tri-net"
@@ -542,6 +544,8 @@ export const MiniNodeCard = memo(function MiniNodeCard({
         <NodeTriNetDetails
           uuid={node.uuid}
           route={route}
+          hasIpv4={hasIpv4}
+          hasIpv6={hasIpv6}
           pingLines={allPingLines}
           density="compact"
           className="compact-tri-net-section"

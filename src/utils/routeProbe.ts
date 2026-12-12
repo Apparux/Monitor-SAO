@@ -280,3 +280,52 @@ export function resolveTriNetRowLabel(
     ? `${resolvedRegion}${carrierLabel}V6`
     : `${resolvedRegion}${carrierLabel}`;
 }
+
+export interface SelectVisibleTriNetSlotsParams {
+  hasIpv4?: boolean | null;
+  hasIpv6?: boolean | null;
+  route?: NodeRouteInfo | null;
+  matchedPingLines?: ReadonlyMap<TriNetSlot["key"], HomepagePingLine>;
+}
+
+/**
+ * 按节点 IPv4/IPv6 能力、回程结果与已匹配 ping 任务决定展示哪些三网详情行：
+ * - supportsV6 = hasIpv6 || route?.v6 有结果 || 存在已匹配的 v6 ping 任务；
+ *   - !supportsV6 时隐藏所有 3 行 V6，仅展示 V4 的 3 行；
+ *   - supportsV6 时展示 V6 的 3 行；
+ * - 纯 V6 节点（supportsV6 && !hasIpv4 && route?.v4 无结果 && 无已匹配的 v4 ping 任务）：
+ *   隐藏 V4 的 3 行，仅展示 V6 的 3 行；其余情况（含双栈及未知状态）保留 V4 的 3 行。
+ */
+export function selectVisibleTriNetSlots({
+  hasIpv4,
+  hasIpv6,
+  route,
+  matchedPingLines,
+}: SelectVisibleTriNetSlotsParams): readonly TriNetSlot[] {
+  const hasV4Route = hasRouteFamilyEntries(route?.v4);
+  const hasV6Route = hasRouteFamilyEntries(route?.v6);
+  const v4SlotsHaveMatchedPing = Boolean(
+    matchedPingLines &&
+      TRI_NET_SLOTS.some(
+        (slot) => slot.family === "v4" && matchedPingLines.has(slot.key),
+      ),
+  );
+  const v6SlotsHaveMatchedPing = Boolean(
+    matchedPingLines &&
+      TRI_NET_SLOTS.some(
+        (slot) => slot.family === "v6" && matchedPingLines.has(slot.key),
+      ),
+  );
+
+  const supportsV6 = Boolean(hasIpv6 || hasV6Route || v6SlotsHaveMatchedPing);
+  if (!supportsV6) {
+    return TRI_NET_SLOTS.filter((slot) => slot.family === "v4");
+  }
+
+  const isV6Only = !hasIpv4 && !hasV4Route && !v4SlotsHaveMatchedPing;
+  if (isV6Only) {
+    return TRI_NET_SLOTS.filter((slot) => slot.family === "v6");
+  }
+
+  return TRI_NET_SLOTS;
+}

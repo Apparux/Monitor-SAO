@@ -20,7 +20,7 @@ import {
   resolveRouteRegion,
   resolveRouteTagTone,
   resolveTriNetRowLabel,
-  TRI_NET_SLOTS,
+  selectVisibleTriNetSlots,
   type TriNetSlot,
 } from "@/utils/routeProbe";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
@@ -193,12 +193,16 @@ export const NodeTriNetDetails = memo(function NodeTriNetDetails({
   uuid,
   route,
   pingLines,
+  hasIpv4,
+  hasIpv6,
   density = "large",
   className,
 }: {
   uuid: string;
   route: NodeRouteInfo | null | undefined;
   pingLines: readonly HomepagePingLine[];
+  hasIpv4?: boolean | null;
+  hasIpv6?: boolean | null;
   density?: TriNetDensity;
   className?: string;
 }) {
@@ -219,10 +223,20 @@ export const NodeTriNetDetails = memo(function NodeTriNetDetails({
     () => matchTriNetPingLines(pingLines),
     [pingLines],
   );
+  const visibleSlots = useMemo(
+    () =>
+      selectVisibleTriNetSlots({
+        hasIpv4,
+        hasIpv6,
+        route,
+        matchedPingLines: matchedBySlot,
+      }),
+    [hasIpv4, hasIpv6, matchedBySlot, route],
+  );
 
   const rows = useMemo(
     () =>
-      TRI_NET_SLOTS.map((slot) => {
+      visibleSlots.map((slot) => {
         const line = matchedBySlot.get(slot.key);
         const label = resolveTriNetRowLabel(slot, line, region);
         const buckets = line
@@ -247,7 +261,7 @@ export const NodeTriNetDetails = memo(function NodeTriNetDetails({
           routeInferred: routeEntry?.inferred === true,
         };
       }),
-    [bucketCount, bucketNow, matchedBySlot, region, route],
+    [bucketCount, bucketNow, matchedBySlot, region, route, visibleSlots],
   );
 
   const testedAtText = formatRouteTestedAt(route?.tested_at);
