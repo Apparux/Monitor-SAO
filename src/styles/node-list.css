@@ -257,19 +257,8 @@
   color: color-mix(in srgb, var(--status-offline) 60%, var(--text-secondary) 40%);
 }
 
-.node-list-chips {
-  display: flex;
-  min-width: 0;
-  width: 100%;
-  max-height: 20px;
-  align-items: center;
-  gap: 5px;
-  overflow: hidden;
-}
-
-/* 列表档标签比卡片略小,一行密集排列更耐看。 */
-.node-list-chips .dstatus-tag-chip,
-.node-list-chips .dstatus-price-chip {
+.node-list-row .dstatus-tag-chip,
+.node-list-row .dstatus-price-chip {
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 6px;

@@ -122,6 +122,8 @@ export function sanitizeNodeRoute(raw: unknown): NodeRouteInfo | null {
     tested_at: testedAt,
     ...(region ? { region } : {}),
     pending: obj.pending === true,
+    pending_request_id: typeof obj.pending_request_id === "string" ? obj.pending_request_id : null,
+    completed_request_id: typeof obj.completed_request_id === "string" ? obj.completed_request_id : null,
     can_retest: obj.can_retest === true,
     v4: sanitizeRouteFamilyMap(obj.v4),
     v6: sanitizeRouteFamilyMap(obj.v6),
@@ -179,7 +181,7 @@ export function resolvePingLineRouteEntry(
   const family = isRouteFamily(line.family)
     ? line.family
     : inferPingFamilyFromName(line.taskName);
-  return getRouteEntry(route, carrier, family);
+  return family ? getRouteEntry(route, carrier, family) : null;
 }
 
 /**
@@ -201,66 +203,35 @@ export function formatRouteTestedAt(testedAt: number | null | undefined): string
 }
 
 export function inferPingCarrierFromName(name: string | null | undefined): RouteCarrier | null {
-  const raw = (name ?? "").trim();
-  if (!raw) return null;
-  if (raw.includes("电信") || /(?:^|[^a-z])(ct|chinanet|telecom)(?:[^a-z]|$)/i.test(raw)) {
-    return "ct";
-  }
-  if (raw.includes("联通") || /(?:^|[^a-z])(cu|unicom)(?:[^a-z]|$)/i.test(raw)) {
-    return "cu";
-  }
-  if (raw.includes("移动") || /(?:^|[^a-z])(cm|cmcc|mobile)(?:[^a-z]|$)/i.test(raw)) {
-    return "cm";
-  }
-  return null;
+  const raw = (name ?? "").replaceAll("_", " ");
+  const candidates: RouteCarrier[] = [];
+  if (/电信|\b(ct|chinanet|(?:china)?telecom|189)\b/i.test(raw)) candidates.push("ct");
+  if (/联通|\b(cu|(?:china)?unicom|10010)\b/i.test(raw)) candidates.push("cu");
+  if (/移动|\b(cm|cmcc|cmi|(?:china)?mobile|10086)\b/i.test(raw)) candidates.push("cm");
+  return candidates.length === 1 ? candidates[0] : null;
 }
 
-export function inferPingFamilyFromName(name: string | null | undefined): RouteFamily {
-  const raw = (name ?? "").trim();
-  if (/v6|ipv6/i.test(raw)) return "v6";
-  return "v4";
+export function inferPingFamilyFromName(name: string | null | undefined): RouteFamily | null {
+  const raw = name ?? "";
+  const v4 = /(?:^|[^a-z0-9])(?:ip)?v4(?![a-z0-9])/i.test(raw);
+  const v6 = /(?:^|[^a-z0-9])(?:ip)?v6(?![a-z0-9])/i.test(raw);
+  if (v4 && v6) return null;
+  return v6 ? "v6" : "v4";
 }
 
-/**
- * 将节点的 ping 任务列表按 (carrier, family) 映射到 6 行三网槽位：
- * 1. 优先匹配显式 carrier + family 字段；
- * 2. 仅显式 carrier 时按名称回退推断 family；
- * 3. carrier/family 均为空时按名称回退（含 电信/联通/移动，含 V6/v6 为 v6）。
- */
 export function matchTriNetPingLines(
   lines: readonly HomepagePingLine[],
 ): Map<TriNetSlot["key"], HomepagePingLine> {
   const matched = new Map<TriNetSlot["key"], HomepagePingLine>();
-
-  // 第一轮：显式 carrier + 显式 family
-  for (const line of lines) {
-    if (isRouteCarrier(line.carrier) && isRouteFamily(line.family)) {
-      const key = `${line.carrier}:${line.family}` as TriNetSlot["key"];
-      if (!matched.has(key)) matched.set(key, line);
-    }
-  }
-
-  // 第二轮：显式 carrier + 名称推断 family
-  for (const line of lines) {
-    if (isRouteCarrier(line.carrier) && !isRouteFamily(line.family)) {
-      const family = inferPingFamilyFromName(line.taskName);
-      const key = `${line.carrier}:${family}` as TriNetSlot["key"];
-      if (!matched.has(key)) matched.set(key, line);
-    }
-  }
-
-  // 第三轮：按名称回退匹配 carrier（family 优先取显式字段，否则按名称推断）
-  for (const line of lines) {
-    if (isRouteCarrier(line.carrier)) continue;
-    const carrier = inferPingCarrierFromName(line.taskName);
-    if (!carrier) continue;
-    const family = isRouteFamily(line.family)
-      ? line.family
-      : inferPingFamilyFromName(line.taskName);
-    const key = `${carrier}:${family}` as TriNetSlot["key"];
+  const priority = (line: HomepagePingLine) => Number(Boolean(line.carrier)) + Number(Boolean(line.family));
+  const ordered = [...lines].sort((a, b) => priority(b) - priority(a) || a.taskId - b.taskId);
+  for (const line of ordered) {
+    const carrier = line.carrier ?? inferPingCarrierFromName(line.taskName);
+    const family = line.family ?? inferPingFamilyFromName(line.taskName);
+    if (!carrier || !family) continue;
+    const key = `${carrier}:${family}` as const;
     if (!matched.has(key)) matched.set(key, line);
   }
-
   return matched;
 }
 
@@ -288,14 +259,6 @@ export interface SelectVisibleTriNetSlotsParams {
   matchedPingLines?: ReadonlyMap<TriNetSlot["key"], HomepagePingLine>;
 }
 
-/**
- * 按节点 IPv4/IPv6 能力、回程结果与已匹配 ping 任务决定展示哪些三网详情行：
- * - supportsV6 = hasIpv6 || route?.v6 有结果 || 存在已匹配的 v6 ping 任务；
- *   - !supportsV6 时隐藏所有 3 行 V6，仅展示 V4 的 3 行；
- *   - supportsV6 时展示 V6 的 3 行；
- * - 纯 V6 节点（supportsV6 && !hasIpv4 && route?.v4 无结果 && 无已匹配的 v4 ping 任务）：
- *   隐藏 V4 的 3 行，仅展示 V6 的 3 行；其余情况（含双栈及未知状态）保留 V4 的 3 行。
- */
 export function selectVisibleTriNetSlots({
   hasIpv4,
   hasIpv6,
@@ -304,25 +267,19 @@ export function selectVisibleTriNetSlots({
 }: SelectVisibleTriNetSlotsParams): readonly TriNetSlot[] {
   const hasV4Route = hasRouteFamilyEntries(route?.v4);
   const hasV6Route = hasRouteFamilyEntries(route?.v6);
-  const v4SlotsHaveMatchedPing = Boolean(
-    matchedPingLines &&
-      TRI_NET_SLOTS.some(
-        (slot) => slot.family === "v4" && matchedPingLines.has(slot.key),
-      ),
-  );
-  const v6SlotsHaveMatchedPing = Boolean(
-    matchedPingLines &&
-      TRI_NET_SLOTS.some(
-        (slot) => slot.family === "v6" && matchedPingLines.has(slot.key),
-      ),
-  );
+  const hasSuccessfulPing = (family: RouteFamily) => TRI_NET_SLOTS.some((slot) => {
+    if (slot.family !== family) return false;
+    const line = matchedPingLines?.get(slot.key);
+    return line && ((line.lastValue != null && line.lastValue >= 0) ||
+      line.samples.some((sample) => sample.value >= 0 && sample.loss !== 100));
+  });
 
-  const supportsV6 = Boolean(hasIpv6 || hasV6Route || v6SlotsHaveMatchedPing);
+  const supportsV6 = Boolean(hasIpv6 || hasV6Route || hasSuccessfulPing("v6"));
   if (!supportsV6) {
     return TRI_NET_SLOTS.filter((slot) => slot.family === "v4");
   }
 
-  const isV6Only = !hasIpv4 && !hasV4Route && !v4SlotsHaveMatchedPing;
+  const isV6Only = !hasIpv4 && !hasV4Route && !hasSuccessfulPing("v4");
   if (isV6Only) {
     return TRI_NET_SLOTS.filter((slot) => slot.family === "v6");
   }

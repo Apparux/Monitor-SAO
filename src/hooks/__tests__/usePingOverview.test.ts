@@ -136,6 +136,51 @@ function pingOverviewResponse(taskId: number, value: number) {
 }
 
 describe("homepage ping polling selection", () => {
+  it("keeps unsampled assignments only on the assigned node and removes them on refresh", async () => {
+    const data = pingOverviewResponse(1, 40);
+    data.tasks.push({ ...data.tasks[0], id: 2, name: "未采样" });
+    const first = await buildPingOverviewMap(1, ["node-a", "node-b"], {}, [], undefined, undefined, async () => data);
+    expect(first.allLines?.get("node-a")?.[1]).toMatchObject({ taskId: 2, taskName: "未采样", lastValue: null });
+    expect(first.allLines?.get("node-b")).toEqual([]);
+    const empty = await buildPingOverviewMap(1, ["node-a"], {}, [], undefined, first,
+      async () => ({ ...data, tasks: [], records: [] }));
+    expect(empty.allLines?.get("node-a")).toEqual([]);
+    expect(selectPersistablePingOverview(empty)).toEqual({ singleItems: [], multiLines: [] });
+    const failed = await buildPingOverviewMap(1, ["node-a"], {}, [], undefined, first,
+      async () => ({ tasks: [], records: [], failedClients: ["node-a"] }));
+    expect(failed.allLines?.get("node-a")?.[1]).toMatchObject({ taskName: "未采样", loadState: "error" });
+    expect(selectPersistablePingOverview(failed)).toBeNull();
+  });
+
+  it("distinguishes revoked fixed tasks from a failed node sharing the same selection", async () => {
+    const nodes = ["node-a", "node-b"];
+    const first = await buildPingOverviewMap(1, nodes, {}, [1, 2], undefined, undefined, async (_hours, id = 1) => ({
+      tasks: [{ ...pingOverviewResponse(id, 30).tasks[0], clients: nodes, carrier: "cu", family: "v6" }], records: [],
+    }));
+    const next = await buildPingOverviewMap(1, nodes, {}, [1, 2], undefined, first,
+      async () => ({ tasks: [], records: [], failedClients: ["node-b"] }));
+    for (const line of next.multiLines.get("node-a")!) {
+      expect(line).toMatchObject({ taskName: `任务 #${line.taskId}`, isAssigned: false, loadState: "ready" });
+      expect(line.carrier).toBeUndefined();
+      expect(line.family).toBeUndefined();
+    }
+    expect(next.multiLines.get("node-b")?.[1]).toMatchObject({ taskName: "Task 2", family: "v6", loadState: "error" });
+    expect(selectPersistablePingOverview(next)).toEqual({ singleItems: [], multiLines: [] });
+  });
+
+  it("honors explicit null bindings even when the task IDs stay the same", async () => {
+    const load = (carrier: "cu" | null, family: "v6" | null) => async (_hours = 1, id = 1) => {
+      const data = pingOverviewResponse(id, 40);
+      return { ...data, tasks: [{ ...data.tasks[0], name: "移动", carrier, family }] };
+    };
+    const ids = [1, 2];
+    const first = await buildPingOverviewMap(1, ["node-a"], {}, ids, undefined, undefined, load("cu", "v6"));
+    const partial = await buildPingOverviewMap(1, ["node-a"], {}, ids, undefined, first, load("cu", null));
+    const cleared = await buildPingOverviewMap(1, ["node-a"], {}, ids, undefined, partial, load(null, null));
+    expect(partial.multiLines.get("node-a")?.[0]).toMatchObject({ carrier: "cu", family: null });
+    expect(cleared.multiLines.get("node-a")?.[1]).toMatchObject({ carrier: null, family: null });
+  });
+
   it("reports only the nodes affected by each completed task", async () => {
     const progress: Array<string[] | undefined> = [];
     const result = await buildPingOverviewMap(

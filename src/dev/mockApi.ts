@@ -379,7 +379,6 @@ function buildInitialMockRoute(
         : null,
     };
   }
-  // 离线节点也保留最近一次缓存结果且 can_retest=true，便于预览点击重测返回 409 提示
   return {
     tested_at: testedAt - 7200,
     region: "福建",
@@ -916,13 +915,14 @@ export function installDevMockApi() {
   }
 
   const mockRouteState = new Map<string, NodeRouteInfo | null>();
-  const mockRouteCooldownUntil = new Map<string, number>();
+  const lastRequestedAt = new Map<string, number>();
+  const pendingIds = new Map<string, string>();
   const publicRetestEnabled = searchParams.get("publicRetest") === "1";
   const initialNowSec = Math.floor(Date.now() / 1000);
   nodes.forEach((node, index) => {
     mockRouteState.set(
       node.uuid,
-      buildInitialMockRoute(node, index, initialNowSec, adminMode || publicRetestEnabled),
+      index === 3 ? null : buildInitialMockRoute(node, index, initialNowSec, adminMode || publicRetestEnabled),
     );
   });
 
@@ -1041,7 +1041,7 @@ export function installDevMockApi() {
         });
       }
       const nowMs = Date.now();
-      const cooldownUntil = mockRouteCooldownUntil.get(targetUuid) ?? 0;
+      const cooldownUntil = (lastRequestedAt.get(targetUuid) ?? 0) + (isPublicEndpoint ? 1_800_000 : 60_000);
       if (cooldownUntil > nowMs) {
         const remainSec = Math.ceil((cooldownUntil - nowMs) / 1000);
         return new Response(`操作过于频繁，请 ${remainSec} 秒后再试`, {
@@ -1049,36 +1049,23 @@ export function installDevMockApi() {
           headers: { "Content-Type": "text/plain; charset=utf-8" },
         });
       }
-      const current = mockRouteState.get(targetUuid);
-      const nextPending: NodeRouteInfo = current
-        ? { ...current, pending: true }
-        : {
-            tested_at: Math.floor(nowMs / 1000),
-            region: "福建",
-            pending: true,
-            can_retest: true,
-            v4: {
-              ct: { route: "CN2 GIA", inferred: false },
-              cu: { route: "9929", inferred: false },
-              cm: { route: "CMIN2", inferred: false },
-            },
-            v6: null,
-          };
-      mockRouteState.set(targetUuid, nextPending);
-      mockRouteCooldownUntil.set(
-        targetUuid,
-        nowMs + (isPublicEndpoint ? 30 * 60_000 : 60_000),
-      );
+      const requestId = crypto.randomUUID();
+      pendingIds.set(targetUuid, requestId);
+      lastRequestedAt.set(targetUuid, nowMs);
       setTimeout(() => {
-        const latest = mockRouteState.get(targetUuid);
+        pendingIds.delete(targetUuid);
+        if (searchParams.get("routeOutcome") === "timeout") return;
+        const latest = mockRouteState.get(targetUuid) ?? buildInitialMockRoute(nodes[nodeIndex], nodeIndex, initialNowSec, false);
         if (!latest) return;
         mockRouteState.set(targetUuid, {
           ...latest,
           tested_at: Math.floor(Date.now() / 1000),
+          completed_request_id: requestId,
           pending: false,
+          ...(searchParams.get("routeOutcome") === "failed" ? { v4: null, v6: null } : {}),
         });
-      }, 2200);
-      return json({ ok: true, pending: true }, { status: 202 });
+      }, searchParams.get("routeOutcome") === "timeout" ? 60_000 : 2200);
+      return json({ pending: true, request_id: requestId }, { status: 202 });
     }
 
     const nodeMetricsMatch = url.pathname.match(/^\/api\/nodes\/([^/]+)\/metrics$/);
@@ -1112,13 +1099,6 @@ export function installDevMockApi() {
             carrier: task.carrier,
             family: task.family,
           };
-          loss[String(task.id)] = !isOnline
-            ? 100
-            : task.id === 5 && nodeIndex === 0
-              ? 20.0
-              : nodeIndex % 7 === 1 && task.id === 2
-                ? 2.1
-                : 0;
         }
       }
 
@@ -1143,6 +1123,7 @@ export function installDevMockApi() {
               !isOnline ||
               (task.id === 5 && nodeIndex === 0 && i % 5 === 1) ||
               (nodeIndex === 2 && task.id === 2 && i % 8 === 3);
+            if (isSampleLoss) loss[task.id] = (loss[task.id] ?? 0) + 1;
             pingPoints.push({
               task_id: task.id,
               ts,
@@ -1181,7 +1162,7 @@ export function installDevMockApi() {
         ping: pingPoints,
         probes,
         probe_meta,
-        loss,
+        loss: Object.fromEntries(Object.entries(loss).map(([id, lost]) => [id, lost * 100 / pointCount])),
         step: intervalSec,
       });
     }
@@ -1255,12 +1236,16 @@ export function installDevMockApi() {
 
     if (url.pathname === "/api/nodes") {
       const nowSec = Math.floor(Date.now() / 1000);
-      return json(
-        nodes.map((node, index) => {
+      return json({
+        admin: adminMode,
+        nodes: nodes.map((node, index) => {
           const [cpu, load, swapPct, diskPct, , up, down, totalUp, totalDown, online] =
             getNodeStatusProfile(index, node);
           const memoryPct = index % 9 === 2 ? 88 : 36 + (index % 6) * 7;
-          const routeInfo = mockRouteState.get(node.uuid) ?? null;
+          const routeInfo = mockRouteState.get(node.uuid);
+          const pendingId = pendingIds.get(node.uuid);
+          const lastRequest = lastRequestedAt.get(node.uuid) ?? 0;
+          const cooled = Date.now() - lastRequest >= (adminMode ? 60_000 : 1_800_000);
           return {
             ...node,
             id: node.uuid,
@@ -1274,7 +1259,12 @@ export function installDevMockApi() {
             tags: node.node_tags ?? [],
             has_ipv4: node.has_ipv4 ?? Boolean(node.ipv4),
             has_ipv6: node.has_ipv6 ?? Boolean(node.ipv6),
-            route: routeInfo,
+            route: routeInfo ? {
+              ...routeInfo,
+              pending: Boolean(pendingId),
+              pending_request_id: pendingId ?? null,
+              can_retest: online && !pendingId && cooled && (adminMode || publicRetestEnabled),
+            } : null,
             last_seen: online ? nowSec : nowSec - 300 - index * 60,
             last_seen_ago: online ? 0 : 300 + index * 60,
             metrics: {
@@ -1299,7 +1289,7 @@ export function installDevMockApi() {
             },
           };
         }),
-      );
+      });
     }
 
     if (url.pathname === "/api/rpc2") {

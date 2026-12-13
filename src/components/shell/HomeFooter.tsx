@@ -1,6 +1,6 @@
 import { GitBranch, ExternalLink } from "lucide-react";
 import clsx from "clsx";
-import { useThemeUpdate } from "@/hooks/useThemeUpdate";
+import { themeUrl, useThemeUpdate } from "@/hooks/useThemeUpdate";
 
 export function HomeFooter() {
   const { hasUpdate, currentVersion, latestVersion, releaseUrl, toggleMockUpdate } = useThemeUpdate();
@@ -55,7 +55,7 @@ export function HomeFooter() {
 
         {/* GitHub 交互链接 */}
         <a
-          href="https://github.com/WAOR/Monitor-SAO"
+          href={themeUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="home-footer-github"

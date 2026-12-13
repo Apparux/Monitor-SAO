@@ -50,7 +50,9 @@
             const dir = p.endsWith("/") ? p : p.substring(0, p.lastIndexOf("/") + 1);
             const prefix = dir === "/" ? "" : dir.replace(/\/+$/, "");
             const basePrefix = prefix ? prefix : "";
-            const nodesPromise = fetch(basePrefix + "/api/nodes").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+            const nodesController = new AbortController();
+            const nodesPromise = fetch(basePrefix + "/api/nodes", { signal: nodesController.signal })
+              .then((r) => (r.ok ? r.json() : null)).catch(() => null);
             const metricsPromises = {};
             nodesPromise.then((data) => {
               if (!data) return;
@@ -70,6 +72,7 @@
             window.__EARLY_DATA__ = {
               me: fetch(basePrefix + "/api/me").then((r) => (r.ok ? r.json() : null)).catch(() => null),
               nodes: nodesPromise,
+              nodesController,
               metrics: metricsPromises,
             };
           }

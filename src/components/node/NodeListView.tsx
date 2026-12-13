@@ -15,7 +15,7 @@ import { LatencyBars } from "./LatencyBars";
 import { NodeRouteBar } from "./NodeRouteBar";
 import { NodeTriNetDetails } from "./NodeTriNetDetails";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
-import { formatOsLabel, joinTagTitle, nodeDetailLinkLabels } from "./nodeCardShared";
+import { formatOsLabel, nodeDetailLinkLabels } from "./nodeCardShared";
 import { formatHealthBucketTooltip } from "./pingBucketText";
 import type { PingOverviewTaskLoadState } from "@/types/komari";
 import { HomeInstanceLink } from "./HomeInstanceLink";
@@ -329,33 +329,27 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
                 </button>
               )}
             </div>
-            {(renewalPrice || displayTags.length > 0 || showV4 || showV6) && (
-              <div
-                className="node-list-chips"
-                title={displayTags.length > 0 ? joinTagTitle(displayTags) : undefined}
-              >
-                {displayTags.map((tag, index) => (
-                  <span
-                    key={`${tag.label}-${index}`}
-                    className="dstatus-tag-chip"
-                    data-tag={tag.color}
-                    style={{ background: "var(--tag-bg)", color: "var(--tag-fg)" }}
-                  >
-                    {tag.label}
-                  </span>
-                ))}
-                <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
-                {renewalPrice && (
-                  <span className="dstatus-price-chip">
-                    <CircleDollarSign size={12} strokeWidth={2.2} />
-                    {renewalPrice}
-                  </span>
-                )}
-              </div>
+            {renewalPrice && (
+              <span className="dstatus-price-chip">
+                <CircleDollarSign size={12} strokeWidth={2.2} />
+                {renewalPrice}
+              </span>
             )}
-            {showRouteBadges && route && (
-              <NodeRouteBar uuid={node.uuid} route={route} density="list" />
-            )}
+            <NodeRouteBar
+              uuid={node.uuid}
+              route={showRouteBadges ? route : null}
+              density="list"
+              leading={displayTags.length || showV4 || showV6 ? (
+                <>
+                  {displayTags.map((tag, index) => (
+                    <span key={`${tag.label}-${index}`} className="dstatus-tag-chip" data-tag={tag.color}>
+                      {tag.label}
+                    </span>
+                  ))}
+                  <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
+                </>
+              ) : null}
+            />
           </div>
         </div>
 

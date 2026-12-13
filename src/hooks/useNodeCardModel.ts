@@ -127,7 +127,7 @@ export function useNodeCardModel(
           taskId,
           taskName: `任务 #${taskId}`,
           client: uuid,
-          isAssigned: true,
+          isAssigned: false,
           loadState: "pending",
           lastValue: null,
           samples: [],

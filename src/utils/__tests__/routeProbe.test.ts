@@ -13,6 +13,7 @@ import {
   selectVisibleTriNetSlots,
   TRI_NET_SLOTS,
 } from "@/utils/routeProbe";
+import { calculateCarrierLoss } from "@/utils/carrierLoss";
 import { convertMonitorNodeToInfo, safeMonitorNodes } from "@/types/monitor";
 import { normalizeThemeSettings } from "@/utils/themeSettings";
 import { ApiRequestError, triggerNodeRouteTest } from "@/services/api";
@@ -207,6 +208,39 @@ describe("routeProbe utilities", () => {
       }),
     ).toBeNull();
     expect(resolvePingLineRouteEntry(null, { taskName: "福建电信" })).toBeNull();
+  });
+
+  it("prefers explicit bindings to names, ignores ambiguity and uses the same carrier in the overview", () => {
+    const lines = [
+      makePingLine({ taskId: 1, taskName: "CT_V6" }),
+      makePingLine({ taskId: 2, taskName: "电信", family: "v6" }),
+      makePingLine({ taskId: 3, taskName: "电信联通" }),
+      makePingLine({ taskId: 4, taskName: "移动 V4/V6" }),
+      makePingLine({ taskId: 5, taskName: "移动 v60" }),
+      makePingLine({ taskId: 6, taskName: "电信", carrier: "cu", family: "v4", loss: 10 }),
+    ];
+    const matched = matchTriNetPingLines(lines);
+    expect(matched.get("ct:v6")?.taskId).toBe(2);
+    expect(matched.has("ct:v4")).toBe(false);
+    expect(matched.has("cm:v6")).toBe(false);
+    expect(matched.get("cm:v4")?.taskId).toBe(5);
+    expect(matched.get("cu:v4")?.taskId).toBe(6);
+    const summary = calculateCarrierLoss(new Map([["node-1", [lines[5]]]]), new Map());
+    expect(summary.cu.loss).toBe(10);
+    expect(summary.ct.loss).toBeNull();
+  });
+
+  it.each(["v4", "v6"] as const)("does not infer %s capability just from assignments or loss", (family) => {
+    const slots = (samples: HomepagePingLine["samples"]) => selectVisibleTriNetSlots({
+      hasIpv4: family === "v6",
+      hasIpv6: family === "v4",
+      matchedPingLines: matchTriNetPingLines([
+        makePingLine({ taskId: 1, taskName: "移动", family, lastValue: null, samples }),
+      ]),
+    });
+    expect(slots([]).some((slot) => slot.family === family)).toBe(false);
+    expect(slots([{ time: 1, value: -1, loss: 100 }])).toHaveLength(3);
+    expect(slots([{ time: 1, value: 10, loss: 0 }])).toHaveLength(6);
   });
 
   it("selects visible tri-net slots based on v4/v6 capability, routes, and matched pings", () => {

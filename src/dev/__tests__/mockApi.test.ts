@@ -26,11 +26,23 @@ describe("installDevMockApi with nodes count query parameter", () => {
 
     // 1. 测试 /api/nodes
     const resNodes = await (fakeWindow.fetch as typeof fetch)("http://localhost:5173/api/nodes");
-    const nodes = await resNodes.json();
+    const { nodes, admin } = await resNodes.json();
+    expect(admin).toBe(true);
+    expect(nodes[3].route).toBeNull();
     expect(Array.isArray(nodes)).toBe(true);
     expect(nodes.length).toBe(100);
     expect(nodes[0].uuid).toBe("tokyo-edge-01");
     expect(nodes[99].uuid).toContain("-sub-");
+
+    for (const node of nodes.slice(0, 6)) {
+      const response = await fakeWindow.fetch(`http://localhost:5173/api/nodes/${node.uuid}/metrics?series=ping&points=31`);
+      const { ping, loss, probes } = await response.json();
+      for (const id of Object.keys(probes)) {
+        const samples = ping.filter((point: { task_id: number }) => point.task_id === Number(id));
+        const lost = samples.filter((point: { latency: number | null }) => point.latency === null).length;
+        expect(loss[id]).toBe(lost ? lost * 100 / samples.length : undefined);
+      }
+    }
 
     // 2. 测试 /api/rpc2 common:getNodesLatestStatus
     const resStatus = await (fakeWindow.fetch as typeof fetch)("http://localhost:5173/api/rpc2", {

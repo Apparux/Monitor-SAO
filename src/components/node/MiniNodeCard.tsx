@@ -26,13 +26,12 @@ import { speedRateColor } from "@/utils/metricTone";
 import { supportsFineHover } from "@/utils/mediaQuery";
 import {
   healthBarSlotModel,
-  joinTagTitle,
   nodeDetailLinkLabels,
   pingEmptyLabels,
 } from "./nodeCardShared";
 import { formatHealthBucketTooltip } from "./pingBucketText";
 import { formatBytes, type ByteRateDisplay } from "@/utils/format";
-import type { NodeInfo, NodeMetrics, PingOverviewItem, PingOverviewBucket } from "@/types/komari";
+import type { NodeInfo, NodeRouteInfo, NodeMetrics, PingOverviewItem, PingOverviewBucket } from "@/types/komari";
 import { HomeInstanceLink } from "./HomeInstanceLink";
 
 // 迷你卡固定为巡检布局，不跟随紧凑卡的可选指标开关；数据仍走共享模型。
@@ -70,8 +69,9 @@ function MiniHeader({
   );
 }
 
-// 价格保底 chip 排最前；标签放不下时整枚隐藏，完整列表保留在 tooltip。
 function MiniChips({
+  uuid,
+  route,
   nodeTags,
   tags,
   renewalPrice,
@@ -80,6 +80,8 @@ function MiniChips({
   showNodeTags,
   showIpStack,
 }: {
+  uuid: string;
+  route: NodeRouteInfo | null | undefined;
   nodeTags: string[];
   tags: MiniTag[];
   renewalPrice: string | null;
@@ -95,27 +97,26 @@ function MiniChips({
       ? nodeTags.map((label) => ({ label, color: "gray" }))
       : tags
     : [];
-  if (!renewalPrice && displayTags.length === 0 && !showV4 && !showV6) return null;
-  const tagTitle = joinTagTitle(displayTags);
+  const leading = displayTags.length || showV4 || showV6 ? (
+    <>
+      {displayTags.map((tag, index) => (
+        <span key={`${tag.label}-${index}`} className="mini-node-tag" data-tag={tag.color}>
+          {tag.label}
+        </span>
+      ))}
+      <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
+    </>
+  ) : null;
   return (
-    <div className="mini-node-chip-row">
+    <>
       {renewalPrice && (
         <span className="mini-node-price-tag" title={`续费价格 ${renewalPrice}`}>
           <CircleDollarSign size={11} strokeWidth={2.2} />
           {renewalPrice}
         </span>
       )}
-      {displayTags.length > 0 && (
-        <div className="mini-node-tag-lane" title={tagTitle}>
-          {displayTags.map((tag, index) => (
-            <span key={`${tag.label}-${index}`} className="mini-node-tag" data-tag={tag.color}>
-              {tag.label}
-            </span>
-          ))}
-        </div>
-      )}
-      <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
-    </div>
+      <NodeRouteBar uuid={uuid} route={route} leading={leading} density="mini" />
+    </>
   );
 }
 
@@ -466,6 +467,8 @@ export const MiniNodeCard = memo(function MiniNodeCard({
             showTodayTraffic={showTodayTraffic}
           />
           <MiniChips
+            uuid={uuid}
+            route={showRouteBadges ? route : null}
             nodeTags={nodeTags}
             tags={footerTags}
             renewalPrice={renewalPrice}
@@ -474,9 +477,6 @@ export const MiniNodeCard = memo(function MiniNodeCard({
             showNodeTags={showNodeTags}
             showIpStack={showIpStack}
           />
-          {showRouteBadges && route && (
-            <NodeRouteBar uuid={node.uuid} route={route} density="mini" />
-          )}
           <MiniVitals node={node} loadFraction={loadFraction} />
           <MiniFlow node={node} upRate={upRate} downRate={downRate} />
         </div>
@@ -527,6 +527,8 @@ export const MiniNodeCard = memo(function MiniNodeCard({
         showTodayTraffic={showTodayTraffic}
       />
       <MiniChips
+        uuid={uuid}
+        route={showRouteBadges ? route : null}
         nodeTags={nodeTags}
         tags={footerTags}
         renewalPrice={renewalPrice}
@@ -535,9 +537,6 @@ export const MiniNodeCard = memo(function MiniNodeCard({
         showNodeTags={showNodeTags}
         showIpStack={showIpStack}
       />
-      {showRouteBadges && route && (
-        <NodeRouteBar uuid={node.uuid} route={route} density="mini" />
-      )}
       <MiniVitals node={node} loadFraction={loadFraction} />
       <MiniFlow node={node} upRate={upRate} downRate={downRate} />
       {showTriNetDetails && triNetExpanded ? (

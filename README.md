@@ -211,9 +211,11 @@ SAO 主题已上架三端各自的主题生态，均提供便捷的一键安装�
 
 ### ⚡ 极简探针端 (Monitor-Probe)
 * **方式一：仓库地址一键安装（推荐）**  
-  在极简探针管理后台「主题设置」页面，复制填入极简探针主题仓库地址 `https://github.com/WAOR/Monitor-SAO` 即可一键拉取安装。
+  在极简探针管理后台「主题设置」页面，复制填入极简探针主题仓库地址 `https://github.com/Apparux/Monitor-SAO` 即可一键拉取安装。
 * **方式二：手动上传安装包**  
-  前往 [Monitor-SAO Releases](https://github.com/WAOR/Monitor-SAO/releases) 下载最新打包产物 `theme.tar.gz`，在后台主题设置页面上传启用。
+  前往 [Monitor-SAO Releases](https://github.com/Apparux/Monitor-SAO/releases) 下载最新打包产物 `theme.tar.gz`，在后台主题设置页面上传启用。
+
+已安装原版主题的站点需先用上述方式安装一次 Apparux 版本。此后后台按新包的 `theme.json` 检查更新。
 
 ### ☁️ CFSM 端 (CF-Server-Monitor)
 * **方式一：主题商店一键启用（推荐）**  

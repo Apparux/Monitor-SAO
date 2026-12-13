@@ -38,7 +38,7 @@ export const NodeRouteBar = memo(function NodeRouteBar({
     useRouteRetest(uuid, route);
 
   const hasRouteContent = Boolean(
-    route && (families.length > 0 || isPending || canRetest),
+    route && (families.length > 0 || isPending || canRetest || justCompleted || feedback),
   );
   const hasLeading = leading != null && leading !== false;
 

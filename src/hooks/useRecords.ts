@@ -21,7 +21,8 @@ export function usePingRecords(uuid: string, hours = 6, enabled = true) {
   return useQuery({
     queryKey: ["records", "ping", uuid, hours],
     queryFn: ({ signal }) => getPingRecords(uuid, hours, { signal }),
-    ...RECORD_QUERY_OPTIONS,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
     enabled: Boolean(uuid) && enabled,
   });
 }

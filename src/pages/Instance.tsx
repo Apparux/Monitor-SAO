@@ -15,10 +15,10 @@ import {
 import { usePublicConfig } from "@/hooks/usePublicConfig";
 import { useAuth } from "@/hooks/useAuth";
 import { useNodeMeta, useNodeStoreStatus } from "@/hooks/useNode";
-import { buildPingOverviewItems, useNodeAllPingLines } from "@/hooks/usePingOverview";
+import { nodePingLines, useNodeAllPingLines } from "@/hooks/usePingOverview";
 import { usePingRecords } from "@/hooks/useRecords";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
-import type { HomepagePingLine, NodeRouteInfo } from "@/types/komari";
+import type { NodeRouteInfo } from "@/types/komari";
 
 const DEFAULT_PING_HOURS = 4;
 type TimeRangeOption = ReturnType<typeof buildLoadTimeRangeOptions>[number];
@@ -93,36 +93,16 @@ function InstanceTriNetSection({
   const overviewLines = useNodeAllPingLines(uuid, true);
   // 详情页始终拉取该节点完整的单节点 ping 任务（含 v4/v6），避免只命中首页 multiLines 缓存子集；
   // 请求完成前仍复用 overviewLines 做零闪烁占位。
-  const { data: pingResponse } = usePingRecords(uuid, 1, Boolean(uuid));
-
-  const pingLines = useMemo<HomepagePingLine[]>(() => {
-    if (pingResponse && pingResponse.tasks.length > 0) {
-      const lines: HomepagePingLine[] = [];
-      for (const task of pingResponse.tasks) {
-        const items = buildPingOverviewItems(
-          task.id,
-          pingResponse.records,
-          pingResponse.stats,
-          pingResponse.intervalSeconds,
-        );
-        const item = items.get(uuid);
-        if (!item) continue;
-        lines.push({
-          ...item,
-          taskId: task.id,
-          taskName: task.name,
-          carrier: task.carrier ?? null,
-          family: task.family ?? null,
-          loadState: "ready",
-        });
-      }
-      if (lines.length > 0) return lines;
-    }
-    return overviewLines;
-  }, [overviewLines, pingResponse, uuid]);
+  const { data, isPending, isError } = usePingRecords(uuid, 1);
+  const pingLines = useMemo(() => {
+    if (isPending) return overviewLines;
+    if (isError) return [];
+    return nodePingLines(uuid, data);
+  }, [data, isPending, isError, overviewLines, uuid]);
 
   return (
     <InstancePanel kicker="三网质量" title="三网回程与延迟">
+      {isError && <p role="status">暂时无法获取延迟数据</p>}
       <NodeTriNetDetails
         uuid={uuid}
         route={route}

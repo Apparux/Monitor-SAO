@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { onNodeEviction } from "@/services/wsStore";
 import { useAuth } from "@/hooks/useAuth";
 import { useMinuteClock } from "@/hooks/useClock";
 import { useVisibleNodeUuids } from "@/hooks/useNode";
@@ -15,9 +16,9 @@ import type {
   PingOverviewItem,
   PingOverviewTaskLoadState,
   PingRecord,
+  PingRecordsResponse,
+  PingWindowStat,
   PingTaskStats,
-  RouteCarrier,
-  RouteFamily,
 } from "@/types/komari";
 import { withTimeoutSignal } from "@/utils/abort";
 import { resolvePingSampleCounts } from "@/utils/pingMetrics";
@@ -68,6 +69,7 @@ export interface PingOverviewMapResult {
   multiLines: Map<string, HomepagePingLine[]>;
   allLines?: Map<string, HomepagePingLine[]>;
   successfulTaskIds: number[];
+  successfulClients?: string[];
   failedTaskIds: number[];
   pendingTaskIds: number[];
   /** 进度提交时仅包含本次被任务状态/数据更新影响的节点。 */
@@ -168,7 +170,7 @@ function equalPingLine(a: HomepagePingLine | undefined, b: HomepagePingLine | un
 export function buildPingOverviewItems(
   taskId: number,
   records: PingRecord[],
-  metricStats: PingTaskStats[] = [],
+  metricStats: PingWindowStat[] = [],
   metricIntervalSeconds?: number,
 ) {
   const metricIntervalMs =
@@ -310,7 +312,7 @@ function assignedEmptyPing(
 ): PingOverviewItem {
   return {
     client,
-    isAssigned: true,
+    isAssigned: loadState === "ready",
     loadState,
     lastValue: null,
     samples: [],
@@ -335,11 +337,11 @@ function assignedEmptyLine(
 function mergePingOverviewStats(
   taskId: number,
   entityIds: string[],
-  localStats: PingTaskStats[] | undefined,
+  localStats: PingWindowStat[] | undefined,
   batchedStats: PingTaskStats[],
 ) {
   const allowedClients = new Set(entityIds);
-  const merged = new Map<string, PingTaskStats>();
+  const merged = new Map<string, PingWindowStat>();
   for (const stat of localStats ?? []) {
     if (stat.taskId === taskId && allowedClients.has(stat.client)) {
       merged.set(stat.client, stat);
@@ -396,92 +398,39 @@ export async function buildPingOverviewMap(
   ].join("|");
 
   if (selectedTaskIds.length === 0) {
-    try {
-      const overview = await withTimeoutSignal(
-        (requestSignal) =>
-          loadOverview(hours, undefined, {
-            signal: requestSignal,
-            entityIds: normalizedUuids,
-            includeStats: true,
-          }),
-        PING_REQUEST_TIMEOUT_MS,
-        signal,
-      );
-
-      const autoItems = new Map<string, PingOverviewItem>();
-      const autoMultiLines = new Map<string, HomepagePingLine[]>();
-      const changedUuids = new Set<string>();
-      const successfulTaskIds = new Set<number>();
-
-      for (const uuid of normalizedUuids) {
-        const clientRecords = overview.records.filter((r) => r.client === uuid);
-        if (clientRecords.length === 0) continue;
-
-        const countByTask = new Map<number, number>();
-        for (const rec of clientRecords) {
-          countByTask.set(rec.task_id, (countByTask.get(rec.task_id) ?? 0) + 1);
-        }
-
-        const sortedTaskIds = Array.from(countByTask.keys()).sort((a, b) => a - b);
-        const nodeLines: HomepagePingLine[] = [];
-
-        for (const tId of sortedTaskIds) {
-          const taskRecords = clientRecords.filter((r) => r.task_id === tId);
-          const taskItems = buildPingOverviewItems(
-            tId,
-            taskRecords,
-            overview.stats,
-            overview.intervalSeconds,
-          );
-          const item = taskItems.get(uuid);
-          if (item) {
-            const taskObj = overview.tasks.find((t) => t.id === tId);
-            const taskName = taskObj?.name || `线路 #${tId}`;
-            nodeLines.push({
-              ...item,
-              taskId: tId,
-              taskName,
-              carrier: taskObj?.carrier ?? null,
-              family: taskObj?.family ?? null,
-              isAssigned: true,
-              loadState: "ready",
-            });
-            successfulTaskIds.add(tId);
-          }
-        }
-
-        if (nodeLines.length > 0) {
-          autoMultiLines.set(uuid, nodeLines);
-          autoItems.set(uuid, nodeLines[0]);
-          changedUuids.add(uuid);
-        }
-      }
-
-      return {
-        assignmentKey: `auto:${normalizedUuids.join(",")}`,
-        intervalMs:
-          typeof overview.intervalSeconds === "number" && overview.intervalSeconds > 0
-            ? overview.intervalSeconds * 1000
-            : DEFAULT_PING_REFRESH_INTERVAL,
-        singleItems: autoItems,
-        multiLines: autoMultiLines,
-        allLines: autoMultiLines,
-        successfulTaskIds: [...successfulTaskIds],
-        failedTaskIds: [],
-        pendingTaskIds: [],
-        changedUuids: [...changedUuids],
-      };
-    } catch {
-      return {
-        assignmentKey: `auto:${normalizedUuids.join(",")}`,
-        intervalMs: DEFAULT_PING_REFRESH_INTERVAL,
-        singleItems: new Map<string, PingOverviewItem>(),
-        multiLines: new Map<string, HomepagePingLine[]>(),
-        successfulTaskIds: [],
-        failedTaskIds: [],
-        pendingTaskIds: [],
-      };
+    const overview = await withTimeoutSignal(
+      (requestSignal) => loadOverview(hours, undefined, {
+        signal: requestSignal,
+        entityIds: normalizedUuids,
+        includeStats: true,
+      }),
+      PING_REQUEST_TIMEOUT_MS,
+      signal,
+    ).catch((): PingRecordsResponse => ({ tasks: [], records: [], failedClients: normalizedUuids }));
+    const autoItems = new Map<string, PingOverviewItem>();
+    const autoMultiLines = new Map<string, HomepagePingLine[]>();
+    const successfulTaskIds = new Set<number>();
+    const successfulClients: string[] = [];
+    for (const uuid of normalizedUuids) {
+      const lines = nodePingLines(uuid, overview, previous?.multiLines.get(uuid));
+      autoMultiLines.set(uuid, lines);
+      if (lines.length) autoItems.set(uuid, lines.find((line) => line.samples.length) ?? lines[0]);
+      if (overview.failedClients?.includes(uuid)) continue;
+      successfulClients.push(uuid);
+      for (const line of lines) successfulTaskIds.add(line.taskId);
     }
+    return {
+      assignmentKey: `auto:${normalizedUuids.join(",")}`,
+      intervalMs: normalizeRefreshInterval(overview.intervalSeconds),
+      singleItems: autoItems,
+      multiLines: autoMultiLines,
+      allLines: autoMultiLines,
+      successfulClients,
+      successfulTaskIds: [...successfulTaskIds],
+      failedTaskIds: [],
+      pendingTaskIds: [],
+      changedUuids: normalizedUuids,
+    };
   }
 
   type LoadedPingOverviewTask = {
@@ -491,11 +440,7 @@ export async function buildPingOverviewMap(
   };
 
   const itemsByTask = new Map<number, Map<string, PingOverviewItem>>();
-  const taskNames = new Map<number, string>();
-  const taskMeta = new Map<
-    number,
-    { carrier?: RouteCarrier | null; family?: RouteFamily | null }
-  >();
+  const descriptions = new Map<string, Pick<HomepagePingLine, "taskName" | "carrier" | "family">>();
   const successfulTaskIds = new Set<number>();
   const failedTaskIds = new Set<number>();
   const taskStates = new Map<number, PingOverviewTaskLoadState>(
@@ -553,17 +498,15 @@ export async function buildPingOverviewMap(
     changedUuids.add(uuid);
   }
 
+  const taskFailed = (taskId: number, uuid: string) =>
+    failedTaskIds.has(taskId) || loadedByTask.get(taskId)?.overview.failedClients?.includes(uuid);
+
   const updateSingleItem = (uuid: string, taskId: number) => {
     const current = singleItems.get(uuid);
     if (!current) return;
-    const taskState = taskStates.get(taskId) ?? "pending";
-    const displayState = taskState === "pending" ? (current.loadState ?? "ready") : taskState;
-    const next = successfulTaskIds.has(taskId)
-      ? {
-          ...(itemsByTask.get(taskId)?.get(uuid) ?? assignedEmptyPing(uuid, "ready")),
-          loadState: "ready" as const,
-        }
-      : { ...current, loadState: displayState };
+    const next = taskFailed(taskId, uuid)
+      ? { ...current, loadState: "error" as const }
+      : itemsByTask.get(taskId)?.get(uuid) ?? { ...EMPTY_PING, client: uuid, loadState: "ready" as const };
     if (!equalPingItem(current, next)) {
       singleItems.set(uuid, next);
       changedUuids.add(uuid);
@@ -571,26 +514,19 @@ export async function buildPingOverviewMap(
   };
 
   const updateMultiLine = (uuid: string, taskId: number) => {
-    const taskIds = multiTaskIdsByClient.get(uuid);
     const lines = multiLines.get(uuid);
-    if (!taskIds || !lines) return;
-    const index = taskIds.indexOf(taskId);
-    if (index < 0) return;
+    const index = lines?.findIndex((line) => line.taskId === taskId) ?? -1;
+    if (!lines || index < 0) return;
     const current = lines[index];
-    if (!current) return;
-    const taskState = taskStates.get(taskId) ?? "pending";
-    const displayState = taskState === "pending" ? (current.loadState ?? "ready") : taskState;
-    const meta = taskMeta.get(taskId);
-    const next = successfulTaskIds.has(taskId)
-      ? {
+    const item = itemsByTask.get(taskId)?.get(uuid);
+    const next: HomepagePingLine = taskFailed(taskId, uuid)
+      ? { ...current, loadState: "error" }
+      : {
+          ...(item ?? { ...EMPTY_PING, client: uuid, loadState: "ready" }),
           taskId,
-          taskName: taskNames.get(taskId) ?? current.taskName ?? `任务 #${taskId}`,
-          carrier: meta?.carrier ?? current.carrier ?? null,
-          family: meta?.family ?? current.family ?? null,
-          ...(itemsByTask.get(taskId)?.get(uuid) ?? assignedEmptyPing(uuid, "ready")),
-          loadState: "ready" as const,
-        }
-      : { ...current, loadState: displayState };
+          taskName: `任务 #${taskId}`,
+          ...(item && descriptions.get(`${taskId}:${uuid}`)),
+        };
     if (equalPingLine(current, next)) return;
     const nextLines = [...lines];
     nextLines[index] = next;
@@ -630,8 +566,13 @@ export async function buildPingOverviewMap(
 
   const applyOverview = (loaded: LoadedPingOverviewTask) => {
     loadedByTask.set(loaded.taskId, loaded);
+    if (loaded.entityIds.every((uuid) => loaded.overview.failedClients?.includes(uuid))) {
+      failedTaskIds.add(loaded.taskId);
+      taskStates.set(loaded.taskId, "error");
+      updateTaskOutputs(loaded.taskId);
+      return;
+    }
     successfulTaskIds.add(loaded.taskId);
-    failedTaskIds.delete(loaded.taskId);
     taskStates.set(loaded.taskId, "ready");
     const {
       taskId,
@@ -644,21 +585,24 @@ export async function buildPingOverviewMap(
       stats,
       batchedStats,
     );
-    const matchedTask = tasks.find((task) => task.id === taskId);
-    const taskName =
-      matchedTask?.name ||
-      effectiveStats.find((stat) => stat.taskId === taskId)?.name;
-    if (taskName) taskNames.set(taskId, taskName);
-    if (matchedTask) {
-      taskMeta.set(taskId, {
-        carrier: matchedTask.carrier ?? null,
-        family: matchedTask.family ?? null,
-      });
+    const items = buildPingOverviewItems(taskId, records, effectiveStats, intervalSeconds);
+    for (const stat of effectiveStats) {
+      if (stat.name) descriptions.set(`${taskId}:${stat.client}`, { taskName: stat.name });
     }
-    itemsByTask.set(
-      taskId,
-      buildPingOverviewItems(taskId, records, effectiveStats, intervalSeconds),
-    );
+    for (const task of tasks) {
+      if (task.id !== taskId) continue;
+      for (const uuid of task.clients) {
+        const key = `${taskId}:${uuid}`;
+        descriptions.set(key, {
+          taskName: task.name || descriptions.get(key)?.taskName || `任务 #${taskId}`,
+          carrier: task.carrier ?? null,
+          family: task.family ?? null,
+        });
+        if (!items.has(uuid)) items.set(uuid, assignedEmptyPing(uuid, "ready"));
+      }
+    }
+    for (const item of items.values()) item.loadState = "ready";
+    itemsByTask.set(taskId, items);
 
     const taskInterval =
       tasks.find((task) => task.id === taskId)?.interval ??
@@ -823,7 +767,7 @@ function getRawPingCache(): string | null {
   }
 }
 
-function parsePingOverviewCache(
+export function parsePingOverviewCache(
   raw: string | null,
 ): {
   intervalMs: number;
@@ -877,10 +821,10 @@ function parsePingOverviewCache(
         lines.push({
           taskId: line.taskId,
           taskName: line.taskName,
-          ...(line.carrier === "ct" || line.carrier === "cu" || line.carrier === "cm"
+          ...(line.carrier === null || line.carrier === "ct" || line.carrier === "cu" || line.carrier === "cm"
             ? { carrier: line.carrier }
             : {}),
-          ...(line.family === "v4" || line.family === "v6" ? { family: line.family } : {}),
+          ...(line.family === null || line.family === "v4" || line.family === "v6" ? { family: line.family } : {}),
           ...item,
         });
       }
@@ -904,10 +848,10 @@ function parsePingOverviewCache(
 }
 
 function readPingOverviewCache(
-  _assignmentKey?: string,
+  assignmentKey: string,
 ): Omit<PingOverviewCachePayload, "version" | "savedAt" | "assignmentKey"> | null {
   const cached = parsePingOverviewCache(getRawPingCache());
-  if (!cached) return null;
+  if (cached?.assignmentKey !== assignmentKey) return null;
   // SWR: 无论上次保存时间距今多久，均立即可用作 Stale 数据，消除占位符闪烁
   return cached;
 }
@@ -970,19 +914,19 @@ export function selectPersistablePingOverview(
   result: PingOverviewMapResult,
 ): PersistablePingOverviewData | null {
   // 全部失败时保留旧缓存，避免把空占位写成“成功”并刷新旧数据的寿命。
-  if (!result.assignmentKey || result.successfulTaskIds.length === 0) {
+  if (!result.assignmentKey || (!result.successfulTaskIds.length && !result.successfulClients?.length)) {
     return null;
   }
 
   // 失败任务可能仍在内存里显示上一轮数据，但不能把它们带回缓存；否则下一次刷新
   // 会把失败的旧值当成新鲜数据。每个成功任务的数据独立写入同一个 assignment 缓存。
   const singleItems = Array.from(result.singleItems.entries()).filter(
-    ([, item]) => item.loadState === "ready",
+    ([, item]) => item.isAssigned && item.loadState === "ready",
   );
   const multiLines = Array.from(result.multiLines.entries())
     .map(([uuid, lines]) => [
       uuid,
-      lines.filter((line) => line.loadState === "ready"),
+      lines.filter((line) => line.isAssigned && line.loadState === "ready"),
     ] as [string, HomepagePingLine[]])
     .filter(([, lines]) => lines.length > 0);
 
@@ -1272,6 +1216,48 @@ function commitPingOverview(
   }
 }
 
+export function nodePingLines(uuid: string, overview: PingRecordsResponse, previous: HomepagePingLine[] = []): HomepagePingLine[] {
+  if (overview.failedClients?.includes(uuid)) {
+    return previous.map((line) => ({ ...line, loadState: "error" }));
+  }
+  const records = overview.records.filter((record) => record.client === uuid);
+  const ids = new Set(records.map((record) => record.task_id));
+  const tasks = overview.tasks.filter((task) => task.clients.includes(uuid));
+  for (const task of tasks) ids.add(task.id);
+  return Array.from(ids).sort((a, b) => a - b).map((taskId) => {
+    const task = tasks.find((entry) => entry.id === taskId);
+    const items = buildPingOverviewItems(taskId, records, overview.stats, overview.intervalSeconds);
+    return {
+      ...(items.get(uuid) ?? assignedEmptyPing(uuid, "ready")),
+      taskId,
+      taskName: task?.name || `线路 #${taskId}`,
+      carrier: task?.carrier ?? null,
+      family: task?.family ?? null,
+      loadState: "ready",
+    };
+  });
+}
+
+onNodeEviction((removed, audienceChanged) => {
+  pingAbortController?.abort();
+  const single = new Map(audienceChanged ? [] : pingOverviewState.singleItems);
+  const multi = new Map(audienceChanged ? [] : pingOverviewState.multiLines);
+  const all = new Map(audienceChanged ? [] : pingOverviewState.allLines);
+  for (const uuid of removed) {
+    single.delete(uuid);
+    multi.delete(uuid);
+    all.delete(uuid);
+  }
+  commitPingOverview(pingOverviewState.assignmentKey, pingOverviewState.intervalMs, single, multi, { allLines: all });
+  try {
+    window.localStorage.removeItem(PING_CACHE_STORAGE_KEY);
+    window.sessionStorage.removeItem(PING_CACHE_STORAGE_KEY);
+    window.sessionStorage.removeItem(LEGACY_PING_CACHE_STORAGE_KEY);
+  } catch {
+    // Storage can be disabled by the browser.
+  }
+});
+
 async function buildAllNodePingLinesMap(
   hours: number,
   clientUuids: string[],
@@ -1294,42 +1280,10 @@ async function buildAllNodePingLinesMap(
     );
 
     for (const uuid of normalizedUuids) {
-      const clientRecords = overview.records.filter((r) => r.client === uuid);
-      const taskIds = new Set<number>();
-      for (const rec of clientRecords) taskIds.add(rec.task_id);
-      for (const task of overview.tasks) {
-        if (task.clients.includes(uuid)) taskIds.add(task.id);
-      }
-      if (taskIds.size === 0) continue;
-
-      const sortedTaskIds = Array.from(taskIds).sort((a, b) => a - b);
-      const nodeLines: HomepagePingLine[] = [];
-      for (const tId of sortedTaskIds) {
-        const taskRecords = clientRecords.filter((r) => r.task_id === tId);
-        const taskItems = buildPingOverviewItems(
-          tId,
-          taskRecords,
-          overview.stats,
-          overview.intervalSeconds,
-        );
-        const item = taskItems.get(uuid) ?? assignedEmptyPing(uuid, "ready");
-        const taskObj = overview.tasks.find((t) => t.id === tId);
-        nodeLines.push({
-          ...item,
-          taskId: tId,
-          taskName: taskObj?.name || `线路 #${tId}`,
-          carrier: taskObj?.carrier ?? null,
-          family: taskObj?.family ?? null,
-          isAssigned: true,
-          loadState: "ready",
-        });
-      }
-      if (nodeLines.length > 0) {
-        allMap.set(uuid, nodeLines);
-      }
+      allMap.set(uuid, nodePingLines(uuid, overview, pingOverviewState.allLines.get(uuid)));
     }
   } catch {
-    // 容错：主 overview 仍照常渲染
+    return pingOverviewState.allLines;
   }
   return allMap;
 }
@@ -1395,12 +1349,9 @@ async function refreshPingOverview() {
         resolvedAllLines = await buildAllNodePingLinesMap(1, scheduledVisibleUuids, signal);
       }
       if (!isCurrent()) return;
-      const hasRequestedTasks = next.assignmentKey.length > 0;
-      const nextStatus: PingOverviewLoadState = !hasRequestedTasks
+      const nextStatus = next.successfulTaskIds.length || next.successfulClients?.length || !next.assignmentKey
         ? "ready"
-        : next.successfulTaskIds.length > 0
-          ? "ready"
-          : "error";
+        : "error";
       commitPingOverview(
         next.assignmentKey,
         next.intervalMs,
@@ -1480,16 +1431,9 @@ function ensurePingOverviewStarted(
       multiTaskIds,
     );
     const cached = readPingOverviewCache(assignmentKey);
-    const singleItems = cached
-      ? new Map(cached.singleItems)
-      : pingOverviewState.singleItems.size > 0
-        ? pingOverviewState.singleItems
-        : new Map();
-    const multiLines = cached
-      ? new Map(cached.multiLines)
-      : pingOverviewState.multiLines.size > 0
-        ? pingOverviewState.multiLines
-        : new Map();
+    const previous = pingOverviewState.assignmentKey === assignmentKey ? pingOverviewState : cached;
+    const singleItems = new Map(previous?.singleItems);
+    const multiLines = new Map(previous?.multiLines);
     const hasData = singleItems.size > 0 || multiLines.size > 0;
     commitPingOverview(
       assignmentKey,

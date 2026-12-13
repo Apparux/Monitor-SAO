@@ -282,15 +282,32 @@ function commit(next: State, touches: CommitTouches = {}) {
 // Monitor 数据接收与状态流处理
 // -------------------------------------------------------------
 
-function applyMonitorNodes(rawList: unknown) {
-  const safeList = safeMonitorNodes(rawList);
-  if (safeList.length === 0) return;
+let snapshotAdmin: boolean | undefined;
+let accessDenied = false;
+export function getSnapshotAdmin() {
+  return snapshotAdmin;
+}
 
-  const isPartial = safeList.length < state.order.length && state.order.length > 0;
+const evictionListeners = new Set<(removed: string[], audienceChanged: boolean) => void>();
+
+export function onNodeEviction(listener: (removed: string[], audienceChanged: boolean) => void) {
+  evictionListeners.add(listener);
+}
+
+function applyMonitorNodes(rawList: unknown, denied = false) {
+  if (!rawList || typeof rawList !== "object") return;
+  const full = Array.isArray(rawList) || ("nodes" in rawList && Array.isArray(rawList.nodes));
+  const safeList = safeMonitorNodes(rawList);
+  if (!full && !safeList.length) return;
+  const admin = "admin" in rawList && typeof rawList.admin === "boolean" ? rawList.admin : snapshotAdmin;
+  const audienceChanged = denied || (snapshotAdmin !== undefined && admin !== snapshotAdmin);
+  accessDenied = denied;
+  snapshotAdmin = denied ? undefined : admin;
+  const isPartial = !full && !audienceChanged;
   const nextMeta: Record<string, NodeInfo> = isPartial ? { ...state.metaByUuid } : {};
   const nextMetrics: Record<string, NodeMetrics> = isPartial ? { ...state.metricsByUuid } : {};
   const nextRawNodes: Record<string, MonitorNode> = isPartial ? { ...state.rawNodesByUuid } : {};
-  const nextTrends: Record<string, NodeTrafficTrend> = { ...state.trafficTrends };
+  const nextTrends: Record<string, NodeTrafficTrend> = audienceChanged ? {} : { ...state.trafficTrends };
   const order: string[] = isPartial ? [...state.order] : [];
 
   const touchedMeta: string[] = [];
@@ -341,6 +358,20 @@ function applyMonitorNodes(rawList: unknown) {
     }
   }
 
+  const removed = state.order.filter((uuid) => audienceChanged || !nextRawNodes[uuid]);
+  for (const uuid of removed) {
+    if (!nextRawNodes[uuid]) delete nextTrends[uuid];
+    touchedMeta.push(uuid);
+    touchedMetrics.push(uuid);
+    touchedTrends.push(uuid);
+  }
+  if (audienceChanged || removed.length) {
+    visibleNodeUuidsSnapshot = [];
+    allNodeMetaSnapshot = [];
+    homeNodeSummariesSnapshot = [];
+    nodeOnlineSummariesSnapshot = [];
+    for (const listener of evictionListeners) listener(removed, audienceChanged);
+  }
   const orderChanged =
     order.length !== state.order.length ||
     order.some((uuid, idx) => uuid !== state.order[idx]);
@@ -382,7 +413,25 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let isStarted = false;
 let refCount = 0;
-let fetchSeq = 0;
+let activeRead: { controller: AbortController; timer: ReturnType<typeof setTimeout> } | null = null;
+
+function cancelRead() {
+  const read = activeRead;
+  if (!read) return;
+  activeRead = null;
+  clearTimeout(read.timer);
+  read.controller.abort();
+}
+
+function recordReadFailure() {
+  state.failureStreak += 1;
+  storeStatusSnapshot = {
+    failureStreak: state.failureStreak,
+    hydrated: storeStatusSnapshot.hydrated,
+    nodeInfoError: !storeStatusSnapshot.hydrated,
+  };
+  emitListeners(storeStatusListeners);
+}
 
 async function frameText(data: string | Blob): Promise<string> {
   if (typeof data === "string") return data;
@@ -397,48 +446,59 @@ async function frameText(data: string | Blob): Promise<string> {
 }
 
 function fetchOnce() {
-  const currentSeq = ++fetchSeq;
-  const early =
-    typeof window !== "undefined"
-      ? (window as unknown as { __EARLY_DATA__?: { nodes?: Promise<{ nodes?: unknown[] } | null> | null } })
-          .__EARLY_DATA__?.nodes
-      : null;
+  // 轮询与断线重连共用当前读取，不能因下一次 tick 丢弃慢鉴权响应。
+  if (activeRead || typeof window === "undefined") return;
+  const prefetch = (window as Window & {
+    __EARLY_DATA__?: { nodes?: Promise<{ nodes?: unknown[] } | null>; nodesController?: AbortController };
+  }).__EARLY_DATA__;
+  const early = prefetch?.nodes;
+  const controller = prefetch?.nodesController ?? new AbortController();
+  if (prefetch) {
+    delete prefetch.nodes;
+    delete prefetch.nodesController;
+  }
 
-  const fetchPromise = early
-    ? early
-        .then((d) => {
-          if (d && Array.isArray(d.nodes)) return d;
-          throw new Error("No early nodes");
-        })
-        .catch(() =>
-          fetch("/api/nodes").then((r) => {
-            if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            return r.json();
-          }),
-        )
-    : fetch("/api/nodes").then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      });
+  // 预取等待、请求头与完整读体共用一个期限，不依赖被中止的 Promise 先返回。
+  const read = {
+    controller,
+    timer: setTimeout(() => {
+      if (activeRead !== read) return;
+      cancelRead();
+      recordReadFailure();
+    }, 10_000),
+  };
+  activeRead = read;
 
-  fetchPromise
+  const readNodes = async () => {
+    const data = await early?.catch(() => null);
+    if (activeRead !== read) return;
+    if (Array.isArray(data?.nodes)) return data;
+    const response = await fetch("/api/nodes", { signal: controller.signal });
+    if (!response.ok) throw response;
+    return response.json();
+  };
+
+  readNodes()
     .then((d) => {
-      if (currentSeq !== fetchSeq) return;
+      if (activeRead !== read) return;
       if (typeof document !== "undefined" && document.hidden) return;
       if (d) {
         applyMonitorNodes(d);
       }
     })
-    .catch(() => {
-      if (currentSeq !== fetchSeq) return;
+    .catch((error: unknown) => {
+      if (activeRead !== read) return;
       if (typeof document !== "undefined" && document.hidden) return;
-      state.failureStreak += 1;
-      storeStatusSnapshot = {
-        failureStreak: state.failureStreak,
-        hydrated: storeStatusSnapshot.hydrated,
-        nodeInfoError: !storeStatusSnapshot.hydrated,
-      };
-      emitListeners(storeStatusListeners);
+      if (error instanceof Response && (error.status === 401 || error.status === 403)) {
+        if (!accessDenied) applyMonitorNodes({ nodes: [] }, true);
+        return;
+      }
+      recordReadFailure();
+    })
+    .finally(() => {
+      if (activeRead !== read) return;
+      clearTimeout(read.timer);
+      activeRead = null;
     });
 }
 
@@ -447,7 +507,7 @@ function isMockMode(): boolean {
   try {
     const search = window.location.search || "";
     if (search.includes("mock=1") || search.includes("mock=true")) return true;
-    if (window.sessionStorage?.getItem("monitor-sao:mock") === "1") return true;
+    if (import.meta.env.DEV && window.sessionStorage?.getItem("monitor_dev_mock") === "1") return true;
   } catch {}
   return false;
 }
@@ -482,14 +542,16 @@ function startWsConnection() {
   // 解压是异步的，后到的帧可能先解完，维护 Promise 链按序处理
   let decodeQueue = Promise.resolve();
 
-  wsSocket.onmessage = (event) => {
+  const socket = wsSocket;
+  socket.onmessage = (event) => {
     decodeQueue = decodeQueue
       .then(async () => {
         const text = await frameText(event.data);
         // 连接关闭或重置后才解完的帧丢弃
-        if (!wsSocket || wsSocket.readyState !== WebSocket.OPEN) return;
+        if (wsSocket !== socket || socket.readyState !== WebSocket.OPEN) return;
         const data = JSON.parse(text);
         if (data) {
+          cancelRead();
           applyMonitorNodes(data);
           if (pollTimer) {
             clearInterval(pollTimer);
@@ -502,12 +564,13 @@ function startWsConnection() {
       });
   };
 
-  wsSocket.onerror = () => {
-    wsSocket?.close();
+  socket.onerror = () => {
+    socket.close();
   };
 
-  wsSocket.onclose = () => {
-    if (!isStarted) return;
+  socket.onclose = () => {
+    if (!isStarted || wsSocket !== socket) return;
+    wsSocket = null;
     if (typeof document !== "undefined" && document.hidden) return;
     fetchOnce();
     if (!pollTimer) pollTimer = setInterval(fetchOnce, 2000);
@@ -518,6 +581,7 @@ function startWsConnection() {
 function handleVisibilityChange() {
   if (typeof document === "undefined") return;
   if (document.hidden) {
+    cancelRead();
     // 页面切到后台：关闭推送、停止轮询与重连，丢弃挂起前在途请求
     if (wsSocket) {
       wsSocket.close();
@@ -562,6 +626,7 @@ function startStore() {
 
 function stopStore() {
   isStarted = false;
+  cancelRead();
   if (typeof document !== "undefined") {
     document.removeEventListener("visibilitychange", handleVisibilityChange);
   }
@@ -577,6 +642,14 @@ function stopStore() {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+}
+
+// A session may change in another tab while the previous WebSocket is still connected.
+export function refreshNodeAudience(admin: boolean) {
+  if (snapshotAdmin === undefined || snapshotAdmin === admin) return;
+  stopStore();
+  applyMonitorNodes({ admin, nodes: [] });
+  if (refCount > 0) startStore();
 }
 
 export function retainStore() {
@@ -777,41 +850,3 @@ export function getRawNode(uuid: string): MonitorNode | undefined {
 export function getAllRawNodes(): Record<string, MonitorNode> {
   return state.rawNodesByUuid;
 }
-
-/**
- * 重测请求（202）返回后乐观标记节点 route.pending = true，
- * 避免等待下一次 WS 帧推送前按钮没有立即进入旋转状态。
- */
-export function markNodeRoutePending(uuid: string): void {
-  const prevMeta = state.metaByUuid[uuid];
-  if (!prevMeta) return;
-  const prevRoute = prevMeta.route;
-  if (!prevRoute || prevRoute.pending) return;
-
-  const nextRoute = { ...prevRoute, pending: true };
-  const nextMeta = { ...state.metaByUuid, [uuid]: { ...prevMeta, route: nextRoute } };
-  const prevRaw = state.rawNodesByUuid[uuid];
-  const nextRawNodes = prevRaw
-    ? {
-        ...state.rawNodesByUuid,
-        [uuid]: {
-          ...prevRaw,
-          route: prevRaw.route ? { ...prevRaw.route, pending: true } : nextRoute,
-        },
-      }
-    : state.rawNodesByUuid;
-
-  commit(
-    {
-      ...state,
-      metaByUuid: nextMeta,
-      rawNodesByUuid: nextRawNodes,
-    },
-    {
-      meta: [uuid],
-      allNodes: true,
-    },
-  );
-}
-
-

@@ -36,7 +36,10 @@ jobs:
           npm run typecheck
 
       - name: Run Tests
-        run: npm test
+        run: |
+          npm test
+          npx playwright install --with-deps chromium
+          npm run test:browser
 
       - name: Build and Package Theme
         run: |

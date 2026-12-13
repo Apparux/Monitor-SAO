@@ -13,6 +13,7 @@
     "package:zip": "npm run build && node scripts/make-preview.mjs && node scripts/package-zip.mjs",
     "lint": "eslint .",
     "typecheck": "tsc -b",
+    "test:browser": "node --test --test-timeout=90000 scripts/route-browser.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "release": "node scripts/release.mjs"
@@ -38,6 +39,7 @@
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^17.6.0",
+    "playwright": "^1.66.0",
     "tailwindcss": "^4.0.6",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.61.0",

@@ -49,6 +49,8 @@ export interface NodeRouteFamilyMap {
 }
 
 export interface NodeRouteInfo {
+  pending_request_id?: string | null;
+  completed_request_id?: string | null;
   tested_at: number;
   region?: string | null;
   pending: boolean;
@@ -69,6 +71,8 @@ const NodeRouteFamilyMapSchema = z.object({
 });
 
 export const NodeRouteInfoSchema = z.object({
+  pending_request_id: z.string().nullish(),
+  completed_request_id: z.string().nullish(),
   tested_at: looseNumber.default(0),
   region: z.string().nullish(),
   pending: z.boolean().default(false),
@@ -479,6 +483,8 @@ export interface LoadRecordsResponse {
 
 export interface PingRecordsResponse {
   count?: number;
+  /** 首页聚合时，失败节点即使带有上轮缓存也不代表本次成功。 */
+  failedClients?: string[];
   records: PingRecord[];
   tasks: PingTask[];
   /** 新 metric API 实际采用的聚合间隔，用于图表正确识别长区间连续点。 */
@@ -486,8 +492,11 @@ export interface PingRecordsResponse {
   rangeStartMs?: number;
   rangeEndMs?: number;
   /** 新 metric API 返回的服务端区间统计；旧后端回退时不存在。 */
-  stats?: PingTaskStats[];
+  stats?: (PingTaskStats | PingWindowStat)[];
 }
+
+export type PingWindowStat = Pick<PingTaskStats, "client" | "taskId" | "loss"> &
+  Partial<Pick<PingTaskStats, "name" | "interval" | "latest" | "max">>;
 
 export interface PingTaskStats {
   client: string;

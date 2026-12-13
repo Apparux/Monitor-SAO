@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import pkg from "../../package.json" with { type: "json" };
+import manifest from "../../theme.json" with { type: "json" };
 
-const STORAGE_KEY = "monitor_sao_update_cache";
+export const themeUrl = manifest.url;
+export const themeRepo = new URL(themeUrl).pathname.slice(1);
 const CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000; // 12 小时检查一次，防 GitHub API 触发限流
 
 interface UpdateState {
@@ -37,8 +38,9 @@ function getNextMockVersion(version: string): string {
   return `v${major}.${minor}.${patch}`;
 }
 
-export function useThemeUpdate(repo = "WAOR/Monitor-SAO") {
-  const currentVersion = `v${pkg.version || "1.0.0"}`;
+export function useThemeUpdate(repo = themeRepo) {
+  const storageKey = `monitor_sao_update_cache:${repo}`;
+  const currentVersion = `v${manifest.version}`;
   const mockNextVersion = getNextMockVersion(currentVersion);
 
   // 仅在显式传入 ?mockUpdate=1 时强制进入演示模式，日常 ?mock=1 遵循真实状态判定
@@ -59,7 +61,7 @@ export function useThemeUpdate(repo = "WAOR/Monitor-SAO") {
     // 从 LocalStorage 读取缓存
     if (typeof localStorage !== "undefined") {
       try {
-        const cached = localStorage.getItem(STORAGE_KEY);
+        const cached = localStorage.getItem(storageKey);
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Date.now() - parsed.timestamp < CHECK_INTERVAL_MS) {
@@ -137,7 +139,7 @@ export function useThemeUpdate(repo = "WAOR/Monitor-SAO") {
 
         try {
           localStorage.setItem(
-            STORAGE_KEY,
+            storageKey,
             JSON.stringify({
               timestamp: Date.now(),
               latestVersion: cleanLatest,
@@ -155,7 +157,7 @@ export function useThemeUpdate(repo = "WAOR/Monitor-SAO") {
     return () => {
       ignore = true;
     };
-  }, [repo, currentVersion, isMockPreview]);
+  }, [repo, storageKey, currentVersion, isMockPreview]);
 
   // 提供交互切换（方便用户点击呼吸点随时在“正常绿点”与“橘黄滚动新版本”之间对比）
   const toggleMockUpdate = () => {

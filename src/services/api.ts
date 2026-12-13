@@ -8,6 +8,7 @@ import type {
   PingRecordsResponse,
   PingTask,
   PingTaskStats,
+  PingWindowStat,
   PublicConfig,
   RouteCarrier,
   RouteFamily,
@@ -28,7 +29,7 @@ import {
   replaceLocalThemeSettings,
   saveLocalThemeSettings,
 } from "@/services/themeSettingsStore";
-import { getRawNode, markNodeRoutePending } from "@/services/wsStore";
+import { getRawNode, getSnapshotAdmin, onNodeEviction, refreshNodeAudience } from "@/services/wsStore";
 import {
   THEME_CONFIG_KEYS,
   THEME_CONFIG_KEYS_SET,
@@ -347,18 +348,14 @@ export function saveAdminUsername(nickname: string): Promise<void> {
 
 /** 消费早期预取的 /api/me 请求 (若存在) */
 async function fetchMeWithEarlyData(options?: RequestOptions): Promise<MonitorMe> {
-  const early =
-    typeof window !== "undefined"
-      ? (window as unknown as { __EARLY_DATA__?: { me?: Promise<MonitorMe | null> | null } })
-          .__EARLY_DATA__?.me
-      : null;
-  if (early) {
-    try {
-      const data = await early;
-      if (data && typeof data === "object" && ("site_name" in data || "authed" in data)) {
-        return data;
-      }
-    } catch {}
+  const prefetch = typeof window !== "undefined"
+    ? (window as Window & { __EARLY_DATA__?: { me?: Promise<MonitorMe | null> } }).__EARLY_DATA__
+    : undefined;
+  if (prefetch?.me) {
+    const early = prefetch.me;
+    delete prefetch.me;
+    const data = await early.catch(() => null);
+    if (data && typeof data.authed === "boolean") return data;
   }
   return apiFetch<MonitorMe>("/api/me", options);
 }
@@ -370,7 +367,9 @@ export async function getMonitorMe(options?: RequestOptions): Promise<MonitorMe>
 
 /** 获取当前登录态 /api/me */
 export async function getMe(options?: RequestOptions): Promise<Me> {
+  const audience = getSnapshotAdmin();
   const data = await fetchMeWithEarlyData(options);
+  if (!options?.signal?.aborted && audience === getSnapshotAdmin()) refreshNodeAudience(data.authed);
   const username = data.authed ? resolveAuthUsername(true) : "";
 
   return {
@@ -686,6 +685,13 @@ function extractProbeDescriptor(
   };
 }
 
+function pingWindowStats(uuid: string, data: MonitorMetricsHistoryResponse, taskId?: number) {
+  const ids = new Set((data.ping ?? []).map((point) => point.task_id));
+  return [...ids]
+    .filter((id) => taskId == null || id === taskId)
+    .map((id) => ({ client: uuid, taskId: id, loss: data.loss?.[id] ?? 0 }));
+}
+
 /**
  * 获取节点历史 Ping 记录与探测任务
  * GET /api/nodes/{id}/metrics?hours={hours}&points=300&series=ping
@@ -698,58 +704,51 @@ export async function getPingRecords(
   const queryHours = Math.max(1, Math.min(hours || 1, 8760));
   const path = `/api/nodes/${encodeURIComponent(uuid)}/metrics?hours=${queryHours}&points=300&series=ping`;
 
-  try {
-    const data = await apiFetch<MonitorMetricsHistoryResponse>(path, options);
-    const records: PingRecord[] = (data.ping ?? []).map((p) => ({
-      task_id: p.task_id,
-      time: p.ts * 1000,
-      value: resolveMonitorPingValue(p.latency, p.loss),
-      client: uuid,
-      loss: resolveMonitorPingLoss(p.latency, p.loss),
-    }));
+  const data = await apiFetch<MonitorMetricsHistoryResponse>(path, options);
+  const records: PingRecord[] = (data.ping ?? []).map((p) => ({
+    task_id: p.task_id,
+    time: p.ts * 1000,
+    value: resolveMonitorPingValue(p.latency, p.loss),
+    client: uuid,
+    loss: resolveMonitorPingLoss(p.latency, p.loss),
+  }));
 
-    const intervalSeconds =
-      typeof data.step === "number" && data.step > 0 ? data.step : undefined;
+  const intervalSeconds =
+    typeof data.step === "number" && data.step > 0 ? data.step : undefined;
 
-    const tasks: PingTask[] = Object.entries(data.probes ?? {}).map(([idStr, rawProbe]) => {
-      const id = Number(idStr);
-      const loss = data.loss?.[idStr] ?? 0;
-      const descriptor = extractProbeDescriptor(idStr, rawProbe, data);
-      return {
-        id,
-        name: descriptor.name,
-        interval: intervalSeconds ?? 60,
-        loss,
-        clients: [uuid],
-        type: "icmp",
-        target: "",
-        weight: 0,
-        carrier: descriptor.carrier,
-        family: descriptor.family,
-      };
-    });
-
+  const tasks: PingTask[] = Object.entries(data.probes ?? {}).map(([idStr, rawProbe]) => {
+    const id = Number(idStr);
+    const loss = data.loss?.[idStr] ?? 0;
+    const descriptor = extractProbeDescriptor(idStr, rawProbe, data);
     return {
-      count: records.length,
-      records,
-      tasks,
-      intervalSeconds,
+      id,
+      name: descriptor.name,
+      interval: intervalSeconds ?? 60,
+      loss,
+      clients: [uuid],
+      type: "icmp",
+      target: "",
+      weight: 0,
+      carrier: descriptor.carrier,
+      family: descriptor.family,
     };
-  } catch (_error) {
-    return {
-      count: 0,
-      records: [],
-      tasks: [],
-    };
-  }
+  });
+
+  return {
+    count: records.length,
+    records,
+    stats: pingWindowStats(uuid, data),
+    tasks,
+    intervalSeconds,
+  };
 }
 
 // 节点 Ping Metrics 共享请求池与短时内存缓存（彻底解决 N 节点 × M 线路重复并发轰炸）
 const nodePingMetricsCache = new Map<string, { data: MonitorMetricsHistoryResponse; expiresAt: number }>();
-const inFlightNodePingRequests = new Map<string, Promise<MonitorMetricsHistoryResponse>>();
+const inFlightNodePingRequests = new Map<string, Promise<{ data: MonitorMetricsHistoryResponse; stale: boolean }>>();
 
-function clearNodeScopedCache(
-  cache: Map<string, { data: MonitorMetricsHistoryResponse; expiresAt: number }>,
+function clearNodeScopedCache<T>(
+  cache: Map<string, T>,
   uuid?: string,
 ): void {
   if (uuid) {
@@ -765,19 +764,20 @@ function clearNodeScopedCache(
 
 export function clearNodePingMetricsCache(uuid?: string): void {
   clearNodeScopedCache(nodePingMetricsCache, uuid);
+  clearNodeScopedCache(inFlightNodePingRequests, uuid);
 }
 
 async function fetchNodePingMetricsShared(
   uuid: string,
   hours: number,
   options?: RequestOptions,
-): Promise<MonitorMetricsHistoryResponse> {
+) {
   const cacheKey = `${uuid}:${hours}`;
   const now = Date.now();
 
   const cached = nodePingMetricsCache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
-    return cached.data;
+    return { data: cached.data, stale: false };
   }
 
   const inFlight = inFlightNodePingRequests.get(cacheKey);
@@ -785,25 +785,26 @@ async function fetchNodePingMetricsShared(
     return inFlight;
   }
 
-  const promise = (async () => {
+  async function load() {
     try {
       const path = `/api/nodes/${encodeURIComponent(uuid)}/metrics?hours=${hours}&points=60&series=ping`;
       const data = await apiFetch<MonitorMetricsHistoryResponse>(path, options);
-      nodePingMetricsCache.set(cacheKey, {
+      if (inFlightNodePingRequests.get(cacheKey) === promise) nodePingMetricsCache.set(cacheKey, {
         data,
         expiresAt: Date.now() + 10_000,
       });
-      return data;
+      return { data, stale: false };
     } catch (error) {
       if (cached && !options?.signal?.aborted) {
-        return cached.data;
+        return { data: cached.data, stale: true };
       }
       throw error;
     } finally {
-      inFlightNodePingRequests.delete(cacheKey);
+      if (inFlightNodePingRequests.get(cacheKey) === promise) inFlightNodePingRequests.delete(cacheKey);
     }
-  })();
+  }
 
+  const promise = load();
   inFlightNodePingRequests.set(cacheKey, promise);
   return promise;
 }
@@ -817,23 +818,21 @@ export async function getPingOverview(
   const queryHours = Math.max(1, Math.min(hours || 1, 24));
   let nodeUuids = options?.entityIds ?? [];
   if (nodeUuids.length === 0) {
-    try {
-      const nodes = await getNodes(options);
-      nodeUuids = nodes.map((n) => n.uuid);
-    } catch {
-      nodeUuids = [];
-    }
+    nodeUuids = (await getNodes(options)).map((node) => node.uuid);
   }
 
   const allRecords: PingRecord[] = [];
-  const taskMap = new Map<number, PingTask>();
-  const statsList: PingTaskStats[] = [];
+  const taskMap = new Map<string, PingTask>();
+  const statsList: PingWindowStat[] = [];
+  const failedClients: string[] = [];
   let detectedStep: number | undefined;
 
   await Promise.all(
     nodeUuids.map(async (uuid) => {
       try {
-        const data = await fetchNodePingMetricsShared(uuid, queryHours, options);
+        const { data, stale } = await fetchNodePingMetricsShared(uuid, queryHours, options);
+        if (stale) failedClients.push(uuid);
+        statsList.push(...pingWindowStats(uuid, data, taskId));
         const step =
           typeof data.step === "number" && Number.isFinite(data.step) && data.step > 0
             ? data.step
@@ -841,29 +840,27 @@ export async function getPingOverview(
         if (step != null) {
           detectedStep = detectedStep == null ? step : Math.max(detectedStep, step);
         }
-        if (data.probes) {
+        if (!stale && data.probes) {
           for (const [idStr, rawProbe] of Object.entries(data.probes)) {
             const id = Number(idStr);
             const descriptor = extractProbeDescriptor(idStr, rawProbe, data);
-            if (!taskMap.has(id)) {
-              taskMap.set(id, {
-                id,
-                name: descriptor.name,
-                interval: step ?? 60,
-                loss: data.loss?.[idStr] ?? 0,
-                clients: [uuid],
-                type: "icmp",
-                target: "",
-                weight: 0,
-                carrier: descriptor.carrier,
-                family: descriptor.family,
-              });
-            } else {
-              const item = taskMap.get(id)!;
-              if (!item.clients.includes(uuid)) item.clients.push(uuid);
-              if (!item.carrier && descriptor.carrier) item.carrier = descriptor.carrier;
-              if (!item.family && descriptor.family) item.family = descriptor.family;
+            // 节点响应可能跨过一次配置更新，只合并描述完全相同的分配。
+            const key = JSON.stringify([id, descriptor, step ?? 60]);
+            const task = taskMap.get(key);
+            if (task) {
+              task.clients.push(uuid);
+              continue;
             }
+            taskMap.set(key, {
+              id,
+              ...descriptor,
+              interval: step ?? 60,
+              loss: 0,
+              clients: [uuid],
+              type: "icmp",
+              target: "",
+              weight: 0,
+            });
           }
         }
 
@@ -879,13 +876,14 @@ export async function getPingOverview(
           });
         }
       } catch {
-        // 忽略节点错误
+        failedClients.push(uuid);
       }
     }),
   );
 
   return {
     count: allRecords.length,
+    failedClients,
     records: allRecords,
     tasks: Array.from(taskMap.values()),
     stats: statsList,
@@ -909,7 +907,26 @@ const inFlightNodeMetricsRequests = new Map<string, Promise<MonitorMetricsHistor
 
 export function clearNodeMetricsHistoryCache(uuid?: string): void {
   clearNodeScopedCache(nodeMetricsHistoryCache, uuid);
+  clearNodeScopedCache(inFlightNodeMetricsRequests, uuid);
 }
+
+onNodeEviction((removed, audienceChanged) => {
+  const prefetch = (window as Window & { __EARLY_DATA__?: { metrics?: Record<string, unknown>; me?: unknown } }).__EARLY_DATA__;
+  if (audienceChanged) {
+    clearNodePingMetricsCache();
+    clearNodeMetricsHistoryCache();
+    if (prefetch) {
+      delete prefetch.metrics;
+      delete prefetch.me;
+    }
+    return;
+  }
+  for (const uuid of removed) {
+    clearNodePingMetricsCache(uuid);
+    clearNodeMetricsHistoryCache(uuid);
+    if (prefetch?.metrics) delete prefetch.metrics[uuid];
+  }
+});
 
 export async function fetchNodeMetricsHistoryShared(
   uuid: string,
@@ -931,21 +948,18 @@ export async function fetchNodeMetricsHistoryShared(
   }
 
   // 尝试命中 HTML 阶段流水线超前预取的 EARLY_DATA.metrics (适用于 7 小时轻量请求)
-  const earlyPromise =
-    !options?.forceRefresh && hours <= 7
-      ? (window as unknown as {
-          __EARLY_DATA__?: {
-            metrics?: Record<string, Promise<MonitorMetricsHistoryResponse | null>>;
-          };
-        })?.__EARLY_DATA__?.metrics?.[uuid]
-      : null;
+  const metrics = typeof window !== "undefined"
+    ? (window as Window & { __EARLY_DATA__?: { metrics?: Record<string, Promise<MonitorMetricsHistoryResponse | null>> } }).__EARLY_DATA__?.metrics
+    : undefined;
+  const earlyPromise = !options?.forceRefresh && hours <= 7 ? metrics?.[uuid] : null;
+  if (metrics) delete metrics[uuid];
 
-  const promise = (async () => {
+  async function load() {
     try {
       if (earlyPromise) {
         const earlyData = await earlyPromise;
         if (earlyData && Array.isArray(earlyData.metrics) && earlyData.metrics.length > 0) {
-          nodeMetricsHistoryCache.set(cacheKey, {
+          if (inFlightNodeMetricsRequests.get(cacheKey) === promise) nodeMetricsHistoryCache.set(cacheKey, {
             data: earlyData,
             expiresAt: Date.now() + 30_000,
           });
@@ -956,7 +970,7 @@ export async function fetchNodeMetricsHistoryShared(
       // 未传 points 参数时获取 Hub 原生完整时序粒度；传 points 参数时走极速轻量采样
       const path = `/api/nodes/${encodeURIComponent(uuid)}/metrics?hours=${hours}${pointsParam}&series=metrics`;
       const data = await apiFetch<MonitorMetricsHistoryResponse>(path, options);
-      nodeMetricsHistoryCache.set(cacheKey, {
+      if (inFlightNodeMetricsRequests.get(cacheKey) === promise) nodeMetricsHistoryCache.set(cacheKey, {
         data,
         expiresAt: Date.now() + 30_000,
       });
@@ -967,10 +981,11 @@ export async function fetchNodeMetricsHistoryShared(
       }
       throw error;
     } finally {
-      inFlightNodeMetricsRequests.delete(cacheKey);
+      if (inFlightNodeMetricsRequests.get(cacheKey) === promise) inFlightNodeMetricsRequests.delete(cacheKey);
     }
-  })();
+  }
 
+  const promise = load();
   inFlightNodeMetricsRequests.set(cacheKey, promise);
   return promise;
 }
@@ -1352,24 +1367,24 @@ export async function getAdminPingTasks(_options?: RequestOptions): Promise<Ping
  * 触发节点回程线路立即重测：
  * - 登录态调用 POST /api/nodes/{id}/route-test（冷却 60 秒）
  * - 访客态调用 POST /api/public/nodes/{id}/route-test（冷却 30 分钟，需后台开启 route_public_retest）
- * - 409 表示节点离线，429 表示冷却中，202 表示已下发并立即乐观置 pending=true。
+ * - 409 表示节点离线，429 表示冷却中，202 只表示受理，是否完成由后续快照确认。
  */
 export async function triggerNodeRouteTest(
   uuid: string,
   isLoggedIn: boolean,
   options?: RequestOptions,
-): Promise<void> {
+): Promise<string | undefined> {
   const encodedId = encodeURIComponent(uuid);
   const path = isLoggedIn
     ? `/api/nodes/${encodedId}/route-test`
     : `/api/public/nodes/${encodedId}/route-test`;
 
   try {
-    await rawApiFetch<unknown>(path, {
+    const accepted = await rawApiFetch<{ request_id?: string } | undefined>(path, {
       ...options,
       method: "POST",
     });
-    markNodeRoutePending(uuid);
+    return accepted?.request_id;
   } catch (error) {
     if (error instanceof ApiRequestError) {
       if (error.status === 409) {

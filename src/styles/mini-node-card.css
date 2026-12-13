@@ -63,18 +63,7 @@
   color: var(--progress-cpu);
 }
 
-.mini-node-chip-row {
-  display: flex;
-  min-width: 0;
-  min-height: 20px;
-  max-height: 22px;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-}
-
-.mini-node-chip-row .ip-stack-badge {
+.mini-node-card .route-bar-items .ip-stack-badge {
   height: 20px;
   min-height: 20px;
   max-height: 20px;
@@ -84,6 +73,7 @@
 }
 
 .mini-node-price-tag {
+  align-self: flex-start;
   display: inline-flex;
   height: 20px;
   flex: 0 0 auto;
@@ -105,36 +95,18 @@
   flex: 0 0 auto;
 }
 
-.mini-node-tag-lane {
-  display: flex;
-  max-height: 20px;
-  flex: 1 1 0;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-}
-
 .mini-node-tag {
-  display: inline-flex;
-  max-width: 7rem;
-  height: 20px;
-  flex: 0 1 auto;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  padding: 0 0.5rem;
+  max-width: 100%;
+  min-height: 20px;
+  padding: 4px 0.5rem;
   border: 1px solid color-mix(in srgb, var(--tag-fg) 14%, transparent);
   border-radius: 6px;
   background: var(--tag-bg);
   color: var(--tag-fg);
   font-size: 10px;
   font-weight: 700;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .mini-node-vitals {

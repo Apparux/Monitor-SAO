@@ -124,6 +124,7 @@ export const NodeCard = memo(function NodeCard({
   const showIpStack = themeSettings.showIpStack;
   const showRouteBadges = themeSettings.showRouteBadges;
   const showTriNetDetails = themeSettings.showTriNetDetails;
+  const showPing = !showTriNetDetails || hasRealHomepagePingBinding;
   const isLayered = themeSettings.serverCardTemplate === "layered";
   // 节点自定义 tags 已在标题下方展示时，底部仅保留价格或非重复旧标签
   const visibleFooterTags = showNodeTags && nodeTags.length === 0 ? footerTags : [];
@@ -235,7 +236,8 @@ export const NodeCard = memo(function NodeCard({
               density="large"
               className="layered-tri-net"
             />
-          ) : homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
+          ) : null}
+          {showPing && (homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
             <MultiPingStatus
               lines={homepagePingLines}
               density="large"
@@ -252,7 +254,7 @@ export const NodeCard = memo(function NodeCard({
               pingLoading={pingLoading}
               pingError={pingError}
             />
-          )}
+          ))}
         </div>
       </article>
     );
@@ -329,7 +331,8 @@ export const NodeCard = memo(function NodeCard({
               density="large"
               className="card-metric-section"
             />
-          ) : homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
+          ) : null}
+          {showPing && (homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
             <MultiPingStatus
               lines={homepagePingLines}
               density="large"
@@ -346,7 +349,7 @@ export const NodeCard = memo(function NodeCard({
               pingLoading={pingLoading}
               pingError={pingError}
             />
-          )}
+          ))}
         </div>
 
         <NodeCardFooter

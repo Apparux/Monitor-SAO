@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { getSnapshotAdmin, onNodeEviction } from "@/services/wsStore";
 import { ApiRequestError } from "@/services/api";
 
 function shouldRetry(failureCount: number, error: unknown) {
@@ -22,4 +23,21 @@ export const queryClient = new QueryClient({
       retry: shouldRetry,
     },
   },
+});
+
+onNodeEviction((removed, audienceChanged) => {
+  if (audienceChanged && getSnapshotAdmin() === undefined) {
+    queryClient.removeQueries({ queryKey: ["records"] });
+    void queryClient.resetQueries({ queryKey: ["me"] });
+    void queryClient.resetQueries({ queryKey: ["public"] });
+    return;
+  }
+  for (const uuid of removed) {
+    queryClient.removeQueries({ queryKey: ["records", "load", uuid] });
+    queryClient.removeQueries({ queryKey: ["records", "ping", uuid] });
+  }
+  if (audienceChanged) {
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+    void queryClient.invalidateQueries({ queryKey: ["public"] });
+  }
 });

@@ -17,6 +17,12 @@ import {
   saveThemeSettings,
   THEME_SHORT,
 } from "@/services/api";
+import {
+  buildPingOverviewMap,
+  nodePingLines,
+  parsePingOverviewCache,
+  selectPersistablePingOverview,
+} from "@/hooks/usePingOverview";
 import { getLocalThemeSettings, saveLocalThemeSettings } from "@/services/themeSettingsStore";
 
 const storageMap = new Map<string, string>();
@@ -66,6 +72,14 @@ describe("Monitor API Service", () => {
   });
 
   describe("getMe and getPublic", () => {
+    it("consumes prefetched identity once and checks the current session on refresh", async () => {
+      Object.assign(window, { __EARLY_DATA__: { me: Promise.resolve({ authed: true }) } });
+      global.fetch = vi.fn().mockResolvedValue(Response.json({ authed: false }));
+      expect((await getMe()).logged_in).toBe(true);
+      expect((await getMe()).logged_in).toBe(false);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
     it("fetches /api/me and correctly maps auth and site name", async () => {
       global.fetch = vi.fn().mockImplementation(async (url: string) => {
         if (url.includes(`/api/themes/${THEME_SHORT}/config`)) {
@@ -321,6 +335,27 @@ describe("Monitor API Service", () => {
       expect(res.tasks[0].interval).toBe(300);
     });
 
+    it("uses the per-node window, not two equally weighted buckets of 12 and 1 probes", async () => {
+      const success = { task_id: 1, ts: 1700000000, latency: 20, loss: 0 };
+      global.fetch = vi.fn(async (url: RequestInfo | URL) => Response.json({
+        probes: { 1: "电信", 2: "联通 V6" },
+        probe_meta: { 2: { carrier: "cu", family: "v6" } },
+        ...(String(url).includes("/node-a/") ? {
+          ping: [success, { task_id: 1, ts: 1700000060, latency: null, loss: 100 }],
+          loss: { 1: 100 / 13 },
+        } : { ping: [success] }),
+      }));
+      const overview = await getPingOverview(1, undefined, { entityIds: ["node-a", "node-b"] });
+      const detail = await getPingRecords("node-a", 1);
+      for (const response of [overview, detail]) {
+        const lines = nodePingLines("node-a", response);
+        expect(lines[0].loss).toBeCloseTo(7.69, 2);
+        expect(lines[0].samples.map((sample) => sample.loss)).toEqual([0, 100]);
+        expect(lines[1]).toMatchObject({ taskName: "联通 V6", carrier: "cu", family: "v6", loss: null });
+      }
+      expect(nodePingLines("node-b", overview)[0].loss).toBe(0);
+    });
+
     it("maps null latency or 100% loss to timeout (-1) instead of 0ms and propagates step in overview", async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
@@ -534,6 +569,49 @@ describe("Monitor API Service", () => {
   });
 
   describe("Metrics Concurrency, 503 Retry & Stale Cache Fallback", () => {
+    it.each(["node-a", "node-b"])("keeps the right per-node probe after %s responds first", async (first) => {
+      const nodes = ["node-a", "node-b"];
+      const now = vi.spyOn(Date, "now");
+      const old = { taskName: "old-cu", carrier: "cu", family: "v4", lastValue: 21 };
+      const fresh = [
+        { taskName: "new-ct", carrier: "ct", family: "v6", lastValue: 31 },
+        { taskName: "new-none", carrier: null, family: null, lastValue: 31 },
+      ];
+      for (const selection of [[], [1, 2]]) {
+        for (const next of fresh) {
+          for (const failed of [true, false]) {
+            clearNodePingMetricsCache();
+            now.mockReturnValue(1700000000000);
+            let refresh = false;
+            global.fetch = async (url) => {
+              const node = String(url).includes("/node-a/") ? "node-a" : "node-b";
+              if (refresh && node !== first) await new Promise((resolve) => setTimeout(resolve, 0));
+              if (refresh && node === "node-a" && failed) return new Response(null, { status: 500 });
+              const line = refresh && node === "node-b" ? next : old;
+              return Response.json({
+                probes: { 1: line.taskName },
+                probe_meta: { 1: { carrier: line.carrier, family: line.family } },
+                ping: [{ task_id: 1, ts: 1700000000, latency: line.lastValue }],
+              });
+            };
+            const previous = await buildPingOverviewMap(1, nodes, {}, selection);
+            now.mockReturnValue(1700000011000);
+            refresh = true;
+            const result = await buildPingOverviewMap(1, nodes, {}, selection, undefined, previous);
+            expect(result.multiLines.get("node-a")?.[0]).toMatchObject({ ...old, loadState: failed ? "error" : "ready" });
+            expect(result.multiLines.get("node-b")?.[0]).toMatchObject({ ...next, loadState: "ready" });
+            const cache = parsePingOverviewCache(JSON.stringify({
+              version: 1, savedAt: Date.now(), assignmentKey: result.assignmentKey,
+              ...selectPersistablePingOverview(result),
+            }));
+            const reloaded = new Map(cache?.multiLines);
+            expect(reloaded.has("node-a")).toBe(!failed);
+            expect(reloaded.get("node-b")?.[0]).toMatchObject({ ...next, loadState: "ready" });
+          }
+        }
+      }
+    });
+
     it("caps concurrent /metrics requests at 3 across many nodes in getPingOverview", async () => {
       const nodeIds = Array.from({ length: 10 }, (_, idx) => `node-${idx + 1}`);
       let inFlight = 0;
@@ -727,6 +805,7 @@ describe("Monitor API Service", () => {
           entityIds: ["node-1", "node-2"],
         });
         expect(secondOverview.tasks).toHaveLength(1);
+        expect(secondOverview.failedClients).toEqual(["node-2"]);
         expect(secondOverview.tasks[0].name).toBe("Probe-North");
         expect(new Set(secondOverview.records.map((r) => r.client)).size).toBe(2);
         const node2Record = secondOverview.records.find((r) => r.client === "node-2");

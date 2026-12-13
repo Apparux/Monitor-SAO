@@ -3322,7 +3322,7 @@
 
 .server-card.is-highlight-target,
 .compact-node-card.is-highlight-target,
-.node-list-row.is-highlight-target {
+.node-list-item.is-highlight-target .node-list-row {
   animation: mao-target-ring 2s ease-out;
 }
 

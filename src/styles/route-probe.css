@@ -643,18 +643,16 @@
   border-bottom: 0;
 }
 
-.node-list-chips {
-  flex-wrap: wrap;
-  max-height: none;
-  overflow: visible;
-  row-gap: 4px;
+.node-list-row .route-bar-items .dstatus-tag-chip {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: var(--tag-bg);
+  color: var(--tag-fg);
 }
 
-.node-list-chips .dstatus-tag-chip {
-  flex: 0 0 auto;
-}
-
-.node-list-chips .ip-stack-badge {
+.node-list-row .route-bar-items .ip-stack-badge {
   height: 18px;
   min-height: 18px;
   max-height: 18px;

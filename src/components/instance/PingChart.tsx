@@ -557,7 +557,8 @@ export function PingChart({
 
     return tasks.map((task, index) => {
       const records = grouped.get(task.id) ?? [];
-      const server = serverStats.get(task.id);
+      const windowStat = serverStats.get(task.id);
+      const server = windowStat && "total" in windowStat ? windowStat : null;
       // server stats 命中时跳过本地全量统计(排序/分位数不便宜)。
       const fallback = server ? null : summarizePingRecords(records);
       const latest = server ? server.latest : fallback?.latest ?? null;
@@ -578,7 +579,7 @@ export function PingChart({
       const lost = server
         ? Math.max(0, server.total - server.valid)
         : fallback?.lost ?? 0;
-      const loss = server?.loss ?? (total > 0 ? fallback?.loss ?? 0 : task.loss);
+      const loss = total > 0 ? windowStat?.loss ?? fallback?.loss : null;
       return {
         ...task,
         latest,
@@ -678,6 +679,7 @@ export function PingChart({
       <div className="instance-ping-tasks">
         {taskStats.map((task) => {
           const visible = !hiddenTasks.has(task.id);
+          const lossLabel = task.loss == null ? "—" : `${task.loss.toFixed(1)}%`;
           return (
             <button
               key={task.id}
@@ -689,7 +691,7 @@ export function PingChart({
               style={{ borderColor: visible ? task.color : "var(--border-subtle)" }}
               title={[
                 taskLabels.get(task.id) ?? `任务 #${task.id}`,
-                `当前 ${task.latest != null ? `${task.latest.toFixed(1)} ms` : "—"} | 均值 ${task.avg != null ? `${task.avg.toFixed(1)} ms` : "—"} | 丢包 ${task.loss.toFixed(1)}%`,
+                `当前 ${task.latest != null ? `${task.latest.toFixed(1)} ms` : "—"} | 均值 ${task.avg != null ? `${task.avg.toFixed(1)} ms` : "—"} | 丢包 ${lossLabel}`,
                 `p99 ${task.p99 != null ? `${task.p99.toFixed(0)} ms` : "—"} | 抖动 ${task.volatility != null ? task.volatility.toFixed(2) : "—"}`,
                 `min ${task.min != null ? `${task.min.toFixed(0)} ms` : "—"} | max ${task.max != null ? `${task.max.toFixed(0)} ms` : "—"} | 样本 ${task.total ?? 0} | 间隔 ${task.interval}s`,
               ].join("\n")}
@@ -711,7 +713,7 @@ export function PingChart({
                 className="instance-ping-task-loss"
                 style={{ color: lossHeatColor(task.loss) }}
               >
-                {task.loss.toFixed(1)}%
+                {lossLabel}
               </span>
             </button>
           );

@@ -1,3 +1,4 @@
+import { inferPingCarrierFromName } from "@/utils/routeProbe";
 import type { HomepagePingLine, PingOverviewItem } from "@/types/komari";
 
 export type CarrierType = "ct" | "cu" | "cm" | "unknown";
@@ -24,24 +25,8 @@ export interface CarrierLossSummary {
   isMultiPingMode: boolean;
 }
 
-/**
- * 根据 Ping 任务名称智能识别所属运营商：
- * - 电信 (CT): 匹配 电信、中国电信、ct、chinatelecom 等
- * - 联通 (CU): 匹配 联通、中国联通、cu、chinaunicom 等
- * - 移动 (CM): 匹配 移动、中国移动、cm、chinamobile 等
- */
 export function detectCarrier(taskName: string): CarrierType {
-  const name = taskName.trim().toLowerCase();
-  if (/(?:中国)?电信|telecom|189|\bct\b|chinatelecom/i.test(name)) {
-    return "ct";
-  }
-  if (/(?:中国)?联通|unicom|10010|\bcu\b|chinaunicom/i.test(name)) {
-    return "cu";
-  }
-  if (/(?:中国)?移动|mobile|10086|\bcm\b|chinamobile|cmi/i.test(name)) {
-    return "cm";
-  }
-  return "unknown";
+  return inferPingCarrierFromName(taskName) ?? "unknown";
 }
 
 /**
@@ -77,7 +62,7 @@ export function calculateCarrierLoss(
     const lines = multiLines.get(uuid);
     if (lines && lines.length > 0) {
       lines.forEach((line) => {
-        const carrier = detectCarrier(line.taskName || "");
+        const carrier = line.carrier ?? detectCarrier(line.taskName);
 
         if (typeof line.loss === "number" && Number.isFinite(line.loss)) {
           if (carrier === "ct") ctLosses.push(line.loss);

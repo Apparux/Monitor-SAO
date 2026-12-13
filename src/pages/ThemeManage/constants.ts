@@ -1,3 +1,4 @@
+import { themeRepo, themeUrl } from "@/hooks/useThemeUpdate";
 import {
   CircleDollarSign,
   HelpCircle,
@@ -296,10 +297,10 @@ export const PROJECT_REPOS = [
     id: "monitor",
     name: "Monitor SAO",
     tag: "Monitor 极简探针",
-    repo: "WAOR/Monitor-SAO",
-    url: "https://github.com/WAOR/Monitor-SAO",
-    issuesUrl: "https://github.com/WAOR/Monitor-SAO/issues",
-    newIssueUrl: "https://github.com/WAOR/Monitor-SAO/issues/new",
+    repo: themeRepo,
+    url: themeUrl,
+    issuesUrl: `${themeUrl}/issues`,
+    newIssueUrl: `${themeUrl}/issues/new`,
     desc: "服务于探针数据呈现本身的高自由度模块化主题",
     isCurrent: true,
   },
