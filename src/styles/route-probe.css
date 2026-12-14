@@ -592,6 +592,13 @@
   padding: 2px 2px 0;
 }
 
+.server-card.is-layered .server-card-layered-bottom .layered-tri-net + .layered-multi-ping,
+.server-card.is-layered .server-card-layered-bottom .layered-tri-net + .server-health-grid {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+
 /* 紧凑 / 极简卡片的三网展开开关 */
 .tri-net-expand-toggle {
   display: inline-flex;

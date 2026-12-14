@@ -319,3 +319,43 @@ export function selectVisibleTriNetSlots({
 
   return TRI_NET_SLOTS;
 }
+
+export interface ResolveVisibleTriNetParams {
+  hasIpv4?: boolean | null;
+  hasIpv6?: boolean | null;
+  route?: NodeRouteInfo | null;
+  pingLines: readonly HomepagePingLine[];
+}
+
+export function resolveVisibleTriNetSlots({
+  hasIpv4,
+  hasIpv6,
+  route,
+  pingLines,
+}: ResolveVisibleTriNetParams): {
+  matchedBySlot: Map<TriNetSlot["key"], HomepagePingLine>;
+  visibleSlots: readonly TriNetSlot[];
+} {
+  const matchedBySlot = matchTriNetPingLines(pingLines);
+  const visibleSlots = selectVisibleTriNetSlots({
+    hasIpv4,
+    hasIpv6,
+    route,
+    matchedPingLines: matchedBySlot,
+  });
+  return { matchedBySlot, visibleSlots };
+}
+
+/**
+ * 返回当前节点在 `NodeTriNetDetails` 中实际可见并展示的 Ping 任务 ID 集合，
+ * 供标准卡片对多线/单线 Ping 区块做精确去重（保留非重叠的自定义或同运营商额外线路）。
+ */
+export function getVisibleTriNetTaskIds(params: ResolveVisibleTriNetParams): Set<number> {
+  const { matchedBySlot, visibleSlots } = resolveVisibleTriNetSlots(params);
+  const taskIds = new Set<number>();
+  for (const slot of visibleSlots) {
+    const line = matchedBySlot.get(slot.key);
+    if (line) taskIds.add(line.taskId);
+  }
+  return taskIds;
+}

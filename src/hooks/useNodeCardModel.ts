@@ -31,6 +31,7 @@ import { resolveTrafficUsage, trafficTypeLabel, type TrafficDisplay } from "@/ut
 import { resolveOsInfo } from "@/components/ui/OsLogo";
 import {
   hasHomepagePingTaskBinding,
+  invertHomepagePingTaskBindings,
   isHomepageMultiPingConfigured,
 } from "@/utils/pingTasks";
 
@@ -83,6 +84,14 @@ export function useNodeCardModel(
   }, [homepageMultiPingTaskIds, multiPingActive, multiPingConfigured, realPingLines]);
 
   const realPing = primaryMultiPingLine ?? singlePingOverview;
+
+  const singleBoundTaskId = useMemo(
+    () =>
+      !multiPingConfigured
+        ? (invertHomepagePingTaskBindings(homepagePingBindings).get(uuid) ?? null)
+        : null,
+    [homepagePingBindings, multiPingConfigured, uuid],
+  );
 
   const hasRealHomepagePingBinding = useMemo(
     () =>
@@ -205,6 +214,7 @@ export function useNodeCardModel(
       hasRealHomepagePingBinding,
       // 保留旧字段供外部模型消费者兼容；它表示真实配置状态。
       hasHomepagePingBinding: hasRealHomepagePingBinding,
+      singleBoundTaskId,
       shouldRenderPingBars,
       pingLoading,
       pingError,
@@ -219,6 +229,7 @@ export function useNodeCardModel(
       pingLossColors,
       pingLossThresholds,
       shouldRenderPingBars,
+      singleBoundTaskId,
     ],
   );
 
@@ -231,6 +242,7 @@ export function useNodeCardModel(
         pingBuckets,
         homepagePingLines,
         allPingLines,
+        singleBoundTaskId,
       };
     }
 
@@ -289,6 +301,7 @@ export function useNodeCardModel(
     pingModel,
     ping,
     pingBuckets,
+    singleBoundTaskId,
     trafficTrend,
   ]);
 }

@@ -18,11 +18,10 @@ import {
   formatRouteTooltip,
   getRouteEntry,
   isUnknownRoute,
-  matchTriNetPingLines,
   resolveRouteRegion,
   resolveRouteTagTone,
   resolveTriNetRowLabel,
-  selectVisibleTriNetSlots,
+  resolveVisibleTriNetSlots,
   type TriNetSlot,
 } from "@/utils/routeProbe";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
@@ -226,19 +225,15 @@ export const NodeTriNetDetails = memo(function NodeTriNetDetails({
     useRouteRetest(uuid, route);
 
   const region = resolveRouteRegion(route);
-  const matchedBySlot = useMemo(
-    () => matchTriNetPingLines(pingLines),
-    [pingLines],
-  );
-  const visibleSlots = useMemo(
+  const { matchedBySlot, visibleSlots } = useMemo(
     () =>
-      selectVisibleTriNetSlots({
+      resolveVisibleTriNetSlots({
         hasIpv4,
         hasIpv6,
         route,
-        matchedPingLines: matchedBySlot,
+        pingLines,
       }),
-    [hasIpv4, hasIpv6, matchedBySlot, route],
+    [hasIpv4, hasIpv6, pingLines, route],
   );
 
   const rows = useMemo(

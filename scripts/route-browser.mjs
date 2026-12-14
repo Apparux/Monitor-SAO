@@ -30,17 +30,21 @@ test("回程栏、三网详情与重测响应顺序", async (t) => {
     );
     await bar.getByRole("tab", { name: "V6" }).click();
     await bar.getByText("CMIN2").waitFor();
+    if (mode === "compact") {
+      await card.locator(".multi-ping-metric-row").first().waitFor();
+      const multiPingBadges = await card.locator(".multi-ping-route-badge").allTextContents();
+      assert.ok(multiPingBadges.length > 0 && multiPingBadges.every((text) => !text.includes("*")));
+    }
     if (mode !== "large") await card.getByRole("button", { name: /展开三网|三网详情/ }).click();
     await card.locator(".tri-net-row").nth(5).waitFor();
     const triNetBadges = await card.locator(".tri-net-route-badge").allTextContents();
     assert.deepEqual(triNetBadges, ["CN2 GIA", "CN2 GIA", "CN2 GIA", "9929", "9929", "CMIN2"]);
     if (mode === "large") {
-      await card.locator(".multi-ping-metric-row").first().waitFor();
-      const multiPingBadges = await card.locator(".multi-ping-route-badge").allTextContents();
-      assert.ok(multiPingBadges.length > 0 && multiPingBadges.every((text) => !text.includes("*")));
+      assert.equal(await card.locator(".multi-ping-metric-row").count(), 0);
       const singleStack = page.locator("#node-card-hongkong-bgp-02");
       await singleStack.locator(".tri-net-row").nth(2).waitFor();
       assert.equal(await singleStack.locator(".tri-net-row").count(), 3);
+      assert.equal(await singleStack.locator(".multi-ping-metric-row").count(), 0);
     }
     if (mode === "mini") {
       await card.getByRole("link", { name: "Tokyo Edge", exact: true }).click();
@@ -49,6 +53,13 @@ test("回程栏、三网详情与重测响应顺序", async (t) => {
       await page.getByText("已更新", { exact: true }).waitFor();
     }
   }
+  await page.evaluate(() => localStorage.setItem("monitor_mock_theme_settings", JSON.stringify({ showTriNetDetails: false })));
+  await page.goto(`${url}?mock=1&viewMode=large&appearance=dark`);
+  await card.locator(".multi-ping-metric-row").first().waitFor();
+  assert.equal(await card.locator(".tri-net-row").count(), 0);
+  const largeMultiPingBadges = await card.locator(".multi-ping-route-badge").allTextContents();
+  assert.ok(largeMultiPingBadges.length > 0 && largeMultiPingBadges.every((text) => !text.includes("*")));
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => localStorage.setItem("monitor_mock_theme_settings", JSON.stringify({ showRouteBadges: false })));
   await page.goto(`${url}?mock=1&template=classic&appearance=light`);

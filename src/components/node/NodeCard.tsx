@@ -21,6 +21,7 @@ import { useMetricColorsVersion } from "@/hooks/useMetricColors";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { formatBytes } from "@/utils/format";
 import { HOMEPAGE_MULTI_PING_MIN_COUNT } from "@/utils/pingTasks";
+import { getVisibleTriNetTaskIds } from "@/utils/routeProbe";
 import {
   buildTrafficQuotaSegmentColors,
   speedRateColor,
@@ -79,6 +80,32 @@ export const NodeCard = memo(function NodeCard({
     [themeSettings.trafficSpectrumColors],
   );
   const model = useNodeCardModel(uuid, { includeMultiPing: true, includeTriNet: true });
+  const showTriNetDetails = themeSettings.showTriNetDetails;
+  const hasNode = Boolean(model.node);
+  const nodeHasIpv4 = model.node ? model.hasIpv4 : undefined;
+  const nodeHasIpv6 = model.node ? model.hasIpv6 : undefined;
+  const nodeRoute = model.node ? model.route : undefined;
+  const triNetTaskIds = useMemo(
+    () =>
+      showTriNetDetails && hasNode
+        ? getVisibleTriNetTaskIds({
+            hasIpv4: nodeHasIpv4,
+            hasIpv6: nodeHasIpv6,
+            route: nodeRoute,
+            pingLines: model.allPingLines,
+          })
+        : null,
+    [hasNode, model.allPingLines, nodeHasIpv4, nodeHasIpv6, nodeRoute, showTriNetDetails],
+  );
+  const extraMultiPingLines = useMemo(() => {
+    if (!showTriNetDetails) return model.homepagePingLines;
+    return model.homepagePingLines.filter(
+      (line) =>
+        !triNetTaskIds?.has(line.taskId) &&
+        // 三网详情已展示时，忽略未分配或首屏尚在加载中的空占位行，避免重复堆叠或闪烁
+        (line.isAssigned || line.lastValue != null || line.loss != null),
+    );
+  }, [model.homepagePingLines, showTriNetDetails, triNetTaskIds]);
 
   if (!model.node) {
     return (
@@ -112,6 +139,7 @@ export const NodeCard = memo(function NodeCard({
     upRate,
     downRate,
     hasRealHomepagePingBinding,
+    singleBoundTaskId,
     shouldRenderPingBars,
     pingLoading,
     pingError,
@@ -123,8 +151,17 @@ export const NodeCard = memo(function NodeCard({
   const showNodeTags = themeSettings.showNodeTags;
   const showIpStack = themeSettings.showIpStack;
   const showRouteBadges = themeSettings.showRouteBadges;
-  const showTriNetDetails = themeSettings.showTriNetDetails;
-  const showPing = !showTriNetDetails || hasRealHomepagePingBinding;
+  const hasMultiPing = homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT;
+  const showMultiPing =
+    hasMultiPing && extraMultiPingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT;
+  const showSinglePing =
+    !hasMultiPing &&
+    (!showTriNetDetails ||
+      (hasRealHomepagePingBinding &&
+        singleBoundTaskId != null &&
+        !triNetTaskIds?.has(singleBoundTaskId) &&
+        !(allPingLines.length === 0 && pingLoading) &&
+        (ping.isAssigned || ping.lastValue != null || ping.loss != null || pingError)));
   const isLayered = themeSettings.serverCardTemplate === "layered";
   // 节点自定义 tags 已在标题下方展示时，底部仅保留价格或非重复旧标签
   const visibleFooterTags = showNodeTags && nodeTags.length === 0 ? footerTags : [];
@@ -237,14 +274,14 @@ export const NodeCard = memo(function NodeCard({
               className="layered-tri-net"
             />
           ) : null}
-          {showPing && (homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
+          {showMultiPing ? (
             <MultiPingStatus
-              lines={homepagePingLines}
+              lines={extraMultiPingLines}
               density="large"
               route={showRouteBadges ? route : null}
               className="card-metric-section layered-multi-ping"
             />
-          ) : (
+          ) : showSinglePing ? (
             <NodeHealthSection
               ping={ping}
               pingBuckets={pingBuckets}
@@ -254,7 +291,7 @@ export const NodeCard = memo(function NodeCard({
               pingLoading={pingLoading}
               pingError={pingError}
             />
-          ))}
+          ) : null}
         </div>
       </article>
     );
@@ -332,14 +369,14 @@ export const NodeCard = memo(function NodeCard({
               className="card-metric-section"
             />
           ) : null}
-          {showPing && (homepagePingLines.length >= HOMEPAGE_MULTI_PING_MIN_COUNT ? (
+          {showMultiPing ? (
             <MultiPingStatus
-              lines={homepagePingLines}
+              lines={extraMultiPingLines}
               density="large"
               route={showRouteBadges ? route : null}
               className="card-metric-section"
             />
-          ) : (
+          ) : showSinglePing ? (
             <NodeHealthSection
               ping={ping}
               pingBuckets={pingBuckets}
@@ -349,7 +386,7 @@ export const NodeCard = memo(function NodeCard({
               pingLoading={pingLoading}
               pingError={pingError}
             />
-          ))}
+          ) : null}
         </div>
 
         <NodeCardFooter

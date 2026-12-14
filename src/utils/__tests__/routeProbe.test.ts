@@ -4,6 +4,7 @@ import {
   formatRouteTestedAt,
   formatRouteTooltip,
   getAvailableRouteFamilies,
+  getVisibleTriNetTaskIds,
   isUnknownRoute,
   matchTriNetPingLines,
   resolvePingLineRouteEntry,
@@ -387,6 +388,48 @@ describe("routeProbe utilities", () => {
         matchedPingLines: new Map(),
       }).map((s) => s.key),
     ).toEqual(["ct:v4", "cu:v4", "cm:v4"]);
+  });
+
+  it("returns only task IDs actually rendered in visible tri-net slots", () => {
+    const v4Route = {
+      tested_at: 1765359000,
+      pending: false,
+      can_retest: false,
+      v4: { ct: { route: "CN2 GIA", inferred: false } },
+      v6: null,
+    };
+    const pingLines = [
+      makePingLine({ taskId: 2, taskName: "福建电信", carrier: "ct", family: "v4" }),
+      makePingLine({ taskId: 3, taskName: "福建联通", carrier: "cu", family: "v4" }),
+      makePingLine({ taskId: 4, taskName: "福建移动", carrier: "cm", family: "v4" }),
+      makePingLine({ taskId: 16, taskName: "福建电信V6", carrier: "ct", family: "v6", lastValue: null }),
+      makePingLine({ taskId: 20, taskName: "Cloudflare", carrier: null, family: null }),
+      makePingLine({ taskId: 30, taskName: "上海电信", carrier: "ct", family: "v4" }),
+    ];
+
+    // V4 单栈：仅匹配 V4 三槽（2/3/4），不包含隐藏 V6(16)、自定义任务(20) 或同运营商次优任务(30)
+    expect(
+      Array.from(
+        getVisibleTriNetTaskIds({
+          hasIpv4: true,
+          hasIpv6: false,
+          route: v4Route,
+          pingLines,
+        }),
+      ).sort((a, b) => a - b),
+    ).toEqual([2, 3, 4]);
+
+    // 双栈：V6 槽可见，因此包含 16，但仍不包含自定义任务(20)与次优 CT(30)
+    expect(
+      Array.from(
+        getVisibleTriNetTaskIds({
+          hasIpv4: true,
+          hasIpv6: true,
+          route: v4Route,
+          pingLines,
+        }),
+      ).sort((a, b) => a - b),
+    ).toEqual([2, 3, 4, 16]);
   });
 
   it("formats tested_at timestamp as MM/DD HH:mm", () => {
