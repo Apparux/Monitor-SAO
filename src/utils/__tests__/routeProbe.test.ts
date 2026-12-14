@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatRouteBadgeText,
   formatRouteTestedAt,
+  formatRouteTooltip,
   getAvailableRouteFamilies,
+  isUnknownRoute,
   matchTriNetPingLines,
   resolvePingLineRouteEntry,
   resolveRouteRegion,
@@ -48,10 +50,37 @@ describe("routeProbe utilities", () => {
     expect(resolveRouteTagTone(null)).toBe("gray");
   });
 
-  it("formats inferred route badges with trailing asterisk", () => {
+  it("formats inferred route badges with trailing asterisk and unknown routes as em-dash", () => {
+    expect(isUnknownRoute("unknown")).toBe(true);
+    expect(isUnknownRoute(" UNKNOWN ")).toBe(true);
+    expect(isUnknownRoute(null)).toBe(false);
+    expect(isUnknownRoute("CN2 GIA")).toBe(false);
+
     expect(formatRouteBadgeText({ route: "CN2 GIA", inferred: true })).toBe("CN2 GIA*");
     expect(formatRouteBadgeText({ route: "9929", inferred: false })).toBe("9929");
+    expect(formatRouteBadgeText({ route: "unknown", inferred: false })).toBe("—");
+    expect(formatRouteBadgeText({ route: "UNKNOWN", inferred: true })).toBe("—");
+    expect(formatRouteBadgeText({ route: " unknown ", inferred: true })).toBe("—");
     expect(formatRouteBadgeText({ route: null, inferred: false })).toBeNull();
+  });
+
+  it("formats route tooltips distinguishing known, inferred, unknown, and empty entries", () => {
+    expect(formatRouteTooltip({ route: "CN2 GIA", inferred: true }, "ct", "v4")).toBe(
+      "电信 V4 回程：CN2 GIA*（依据骨干特征推断）",
+    );
+    expect(formatRouteTooltip({ route: "9929", inferred: false }, "cu", "v6")).toBe(
+      "联通 V6 回程：9929",
+    );
+    expect(formatRouteTooltip({ route: "unknown", inferred: false }, "ct", "v4")).toBe(
+      "电信 V4 回程：已到达目标，未识别骨干线路",
+    );
+    expect(formatRouteTooltip({ route: "UNKNOWN", inferred: true }, "cm", "v6")).toBe(
+      "移动 V6 回程：已到达目标，未识别骨干线路",
+    );
+    expect(formatRouteTooltip({ route: null, inferred: false }, "cm", "v4")).toBe(
+      "移动 V4 暂无回程结果",
+    );
+    expect(formatRouteTooltip(null, "ct", "v4")).toBe("电信 V4 暂无回程结果");
   });
 
   it("reports available route families only when non-empty route entries exist", () => {
@@ -94,6 +123,15 @@ describe("routeProbe utilities", () => {
         v6: v6Map,
       }),
     ).toEqual(["v4", "v6"]);
+    expect(
+      getAvailableRouteFamilies({
+        tested_at: 1,
+        pending: false,
+        can_retest: false,
+        v4: { ct: { route: "unknown", inferred: false } },
+        v6: null,
+      }),
+    ).toEqual(["v4"]);
     expect(
       getAvailableRouteFamilies({
         tested_at: 1,
@@ -359,6 +397,16 @@ describe("routeProbe utilities", () => {
   it("sanitizes node tags, has_ipv4/has_ipv6, and route in convertMonitorNodeToInfo", () => {
     expect(sanitizeNodeTags([" 线路机 ", "线路机", "", 123])).toEqual(["线路机"]);
     expect(sanitizeNodeRoute(null)).toBeNull();
+    expect(
+      sanitizeNodeRoute({
+        tested_at: 1765359000,
+        v4: { ct: { route: "unknown", inferred: false }, cu: { route: null, inferred: false } },
+        v6: null,
+      })?.v4,
+    ).toEqual({
+      ct: { route: "unknown", inferred: false },
+      cu: { route: null, inferred: false },
+    });
 
     const [node] = safeMonitorNodes([
       {

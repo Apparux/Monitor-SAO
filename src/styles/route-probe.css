@@ -406,6 +406,10 @@
   text-overflow: ellipsis;
 }
 
+.tri-net-route-badge.is-empty {
+  opacity: 0.72;
+}
+
 .tri-net-route-spacer {
   display: inline-block;
   height: 19px;
@@ -441,6 +445,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.multi-ping-route-badge.is-empty {
+  opacity: 0.72;
 }
 
 .multi-ping-status.is-compact .multi-ping-route-badge {

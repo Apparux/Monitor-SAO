@@ -205,4 +205,30 @@ describe("NodeRouteBar", () => {
     const emptyHtml = renderRouteBar({ uuid: "empty", route: null });
     expect(emptyHtml).toBe("");
   });
+
+  it("renders unknown routes as muted em-dash pills with informative tooltip across all densities", () => {
+    const route: NodeRouteInfo = {
+      tested_at: 1765359000,
+      region: "福建",
+      pending: false,
+      can_retest: false,
+      v4: {
+        ct: { route: "unknown", inferred: false },
+        cu: { route: "UNKNOWN", inferred: true },
+        cm: { route: null, inferred: false },
+      },
+      v6: null,
+    };
+
+    for (const density of ["large", "compact", "mini", "list"] as const) {
+      const html = renderRouteBar({ uuid: `unknown-${density}`, route, density });
+      expect(html.toLowerCase()).not.toContain("unknown");
+      expect(html).not.toContain("—*");
+      expect(html.match(/class="route-capsule-pill is-empty" data-tag="gray"/g)).toHaveLength(3);
+      expect(html.match(/<span class="route-capsule-label">—<\/span>/g)).toHaveLength(3);
+      expect(html).toContain('title="电信 V4 回程：已到达目标，未识别骨干线路"');
+      expect(html).toContain('title="联通 V4 回程：已到达目标，未识别骨干线路"');
+      expect(html).toContain('title="移动 V4 暂无回程结果"');
+    }
+  });
 });

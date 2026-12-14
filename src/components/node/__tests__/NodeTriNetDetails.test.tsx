@@ -123,4 +123,37 @@ describe("NodeTriNetDetails", () => {
     expect(html).not.toContain(">福建联通<");
     expect(html).not.toContain(">福建移动<");
   });
+
+  it("renders unknown routes as muted em-dash badges with informative tooltip while keeping null rows empty", () => {
+    const unknownRoute: NodeRouteInfo = {
+      tested_at: 1765359000,
+      region: "福建",
+      pending: false,
+      can_retest: false,
+      v4: {
+        ct: { route: "unknown", inferred: false },
+        cu: { route: "UNKNOWN", inferred: true },
+        cm: { route: null, inferred: false },
+      },
+      v6: null,
+    };
+
+    const html = renderTriNet({
+      uuid: "unknown-tri-net",
+      route: unknownRoute,
+      hasIpv4: true,
+      hasIpv6: false,
+      pingLines: V4_PING_LINES,
+    });
+
+    expect(html.toLowerCase()).not.toContain("unknown");
+    expect(html).not.toContain("—*");
+    expect(html).toContain(
+      '<span class="tri-net-route-badge is-empty" data-tag="gray" title="电信 V4 回程：已到达目标，未识别骨干线路">—</span>',
+    );
+    expect(html).toContain(
+      '<span class="tri-net-route-badge is-empty" data-tag="gray" title="联通 V4 回程：已到达目标，未识别骨干线路">—</span>',
+    );
+    expect(html.match(/class="tri-net-route-spacer"/g)).toHaveLength(1);
+  });
 });

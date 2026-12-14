@@ -61,10 +61,37 @@ export function resolveRouteTagTone(route: string | null | undefined): RouteTagT
   return "gray";
 }
 
+export const UNKNOWN_ROUTE_BADGE_TEXT = "—";
+
+export function isUnknownRoute(route: string | null | undefined): boolean {
+  return (route ?? "").trim().toUpperCase() === "UNKNOWN";
+}
+
 export function formatRouteBadgeText(entry: NodeRouteEntry | null | undefined): string | null {
   const name = entry?.route?.trim();
   if (!name) return null;
+  if (isUnknownRoute(name)) return UNKNOWN_ROUTE_BADGE_TEXT;
   return entry?.inferred ? `${name}*` : name;
+}
+
+export function formatRouteTooltip(
+  entry: NodeRouteEntry | null | undefined,
+  carrier?: RouteCarrier | null,
+  family?: RouteFamily | null,
+): string {
+  const prefix =
+    carrier && family
+      ? `${CARRIER_FULL_LABEL[carrier]} ${family.toUpperCase()} `
+      : "";
+  const name = entry?.route?.trim();
+  if (!name) {
+    return `${prefix}暂无回程结果`;
+  }
+  if (isUnknownRoute(name)) {
+    return `${prefix}回程：已到达目标，未识别骨干线路`;
+  }
+  const badgeText = entry?.inferred ? `${name}*` : name;
+  return `${prefix}回程：${badgeText}${entry?.inferred ? "（依据骨干特征推断）" : ""}`;
 }
 
 export function resolveRouteRegion(route: NodeRouteInfo | null | undefined): string {
@@ -166,6 +193,19 @@ export function getRouteEntry(
   return familyMap?.[carrier] ?? null;
 }
 
+export function resolvePingLineRouteSlot(
+  line: Pick<HomepagePingLine, "carrier" | "family" | "taskName">,
+): { carrier: RouteCarrier; family: RouteFamily } | null {
+  const carrier = isRouteCarrier(line.carrier)
+    ? line.carrier
+    : inferPingCarrierFromName(line.taskName);
+  if (!carrier) return null;
+  const family = isRouteFamily(line.family)
+    ? line.family
+    : inferPingFamilyFromName(line.taskName);
+  return family ? { carrier, family } : null;
+}
+
 /**
  * 为单条 Ping 任务行匹配对应的回程线路结果（优先使用显式 carrier/family，空则按任务名回退）。
  */
@@ -174,14 +214,8 @@ export function resolvePingLineRouteEntry(
   line: Pick<HomepagePingLine, "carrier" | "family" | "taskName">,
 ): NodeRouteEntry | null {
   if (!route) return null;
-  const carrier = isRouteCarrier(line.carrier)
-    ? line.carrier
-    : inferPingCarrierFromName(line.taskName);
-  if (!carrier) return null;
-  const family = isRouteFamily(line.family)
-    ? line.family
-    : inferPingFamilyFromName(line.taskName);
-  return family ? getRouteEntry(route, carrier, family) : null;
+  const slot = resolvePingLineRouteSlot(line);
+  return slot ? getRouteEntry(route, slot.carrier, slot.family) : null;
 }
 
 /**

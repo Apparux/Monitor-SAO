@@ -4,13 +4,15 @@ import { clsx } from "clsx";
 import { useRouteRetest } from "@/hooks/useRouteRetest";
 import type { NodeRouteInfo, RouteFamily } from "@/types/komari";
 import {
-  CARRIER_FULL_LABEL,
   CARRIER_SHORT_LABEL,
   formatRouteBadgeText,
+  formatRouteTooltip,
   getAvailableRouteFamilies,
   getRouteEntry,
+  isUnknownRoute,
   resolveRouteTagTone,
   ROUTE_CARRIERS,
+  UNKNOWN_ROUTE_BADGE_TEXT,
 } from "@/utils/routeProbe";
 
 type RouteBarDensity = "large" | "compact" | "mini" | "list";
@@ -121,17 +123,16 @@ export const NodeRouteBar = memo(function NodeRouteBar({
             ROUTE_CARRIERS.map((carrier) => {
               const entry = getRouteEntry(route, carrier, activeFamily);
               const badgeText = formatRouteBadgeText(entry);
+              const isUnknown = isUnknownRoute(entry?.route);
               const tone = resolveRouteTagTone(entry?.route);
-              const displayText = badgeText ?? "—";
-              const tooltip = badgeText
-                ? `${CARRIER_FULL_LABEL[carrier]} ${activeFamily.toUpperCase()} 回程：${badgeText}${entry?.inferred ? "（依据骨干特征推断）" : ""}`
-                : `${CARRIER_FULL_LABEL[carrier]} ${activeFamily.toUpperCase()} 暂无回程结果`;
+              const displayText = badgeText ?? UNKNOWN_ROUTE_BADGE_TEXT;
+              const tooltip = formatRouteTooltip(entry, carrier, activeFamily);
               return (
                 <span
                   key={carrier}
                   className={clsx(
                     "route-capsule-pill",
-                    !badgeText && "is-empty",
+                    (!badgeText || isUnknown) && "is-empty",
                   )}
                   data-tag={tone}
                   title={tooltip}

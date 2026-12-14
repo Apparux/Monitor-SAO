@@ -15,7 +15,9 @@ import type {
 import {
   formatRouteBadgeText,
   formatRouteTestedAt,
+  formatRouteTooltip,
   getRouteEntry,
+  isUnknownRoute,
   matchTriNetPingLines,
   resolveRouteRegion,
   resolveRouteTagTone,
@@ -50,7 +52,8 @@ interface TriNetRowProps {
   hasPingData: boolean;
   routeText: string | null;
   routeTone: ReturnType<typeof resolveRouteTagTone>;
-  routeInferred: boolean;
+  routeIsUnknown: boolean;
+  routeTooltip?: string;
   density: TriNetDensity;
   redrawKey: string;
 }
@@ -62,7 +65,8 @@ const TriNetRow = memo(function TriNetRow({
   hasPingData,
   routeText,
   routeTone,
-  routeInferred,
+  routeIsUnknown,
+  routeTooltip,
   density,
   redrawKey,
 }: TriNetRowProps) {
@@ -135,9 +139,12 @@ const TriNetRow = memo(function TriNetRow({
         <div className="tri-net-col-head">
           {routeText ? (
             <span
-              className="tri-net-route-badge"
+              className={clsx(
+                "tri-net-route-badge",
+                routeIsUnknown && "is-empty",
+              )}
               data-tag={routeTone}
-              title={routeInferred ? `${routeText}（特征推断）` : routeText}
+              title={routeTooltip}
             >
               {routeText}
             </span>
@@ -250,6 +257,10 @@ export const NodeTriNetDetails = memo(function NodeTriNetDetails({
         const routeEntry = getRouteEntry(route, slot.carrier, slot.family);
         const routeText = formatRouteBadgeText(routeEntry);
         const routeTone = resolveRouteTagTone(routeEntry?.route);
+        const routeIsUnknown = isUnknownRoute(routeEntry?.route);
+        const routeTooltip = routeText
+          ? formatRouteTooltip(routeEntry, slot.carrier, slot.family)
+          : undefined;
         return {
           slot,
           label,
@@ -258,7 +269,8 @@ export const NodeTriNetDetails = memo(function NodeTriNetDetails({
           hasPingData,
           routeText,
           routeTone,
-          routeInferred: routeEntry?.inferred === true,
+          routeIsUnknown,
+          routeTooltip,
         };
       }),
     [bucketCount, bucketNow, matchedBySlot, region, route, visibleSlots],
@@ -289,7 +301,8 @@ export const NodeTriNetDetails = memo(function NodeTriNetDetails({
             hasPingData={row.hasPingData}
             routeText={row.routeText}
             routeTone={row.routeTone}
-            routeInferred={row.routeInferred}
+            routeIsUnknown={row.routeIsUnknown}
+            routeTooltip={row.routeTooltip}
             density={density}
             redrawKey={redrawKey}
           />

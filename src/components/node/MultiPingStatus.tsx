@@ -5,7 +5,11 @@ import { usePreferences } from "@/hooks/usePreferences";
 import type { HomepagePingDisplayLine, NodeRouteInfo } from "@/types/komari";
 import {
   formatRouteBadgeText,
+  formatRouteTooltip,
+  getRouteEntry,
+  isUnknownRoute,
   resolvePingLineRouteEntry,
+  resolvePingLineRouteSlot,
   resolveRouteTagTone,
 } from "@/utils/routeProbe";
 import { HealthBucketTooltip } from "./HealthBucketTooltip";
@@ -56,9 +60,16 @@ const MultiPingMetricRow = memo(function MultiPingMetricRow({
         : line.loss == null
           ? "—"
           : `${line.loss.toFixed(1)}%`;
-  const routeEntry = metric === "loss" ? resolvePingLineRouteEntry(route, line) : null;
+  const routeSlot = metric === "loss" && route ? resolvePingLineRouteSlot(line) : null;
+  const routeEntry = routeSlot
+    ? getRouteEntry(route, routeSlot.carrier, routeSlot.family)
+    : null;
   const routeText = formatRouteBadgeText(routeEntry);
+  const routeIsUnknown = isUnknownRoute(routeEntry?.route);
   const routeTone = routeEntry ? resolveRouteTagTone(routeEntry.route) : null;
+  const routeTooltip = routeText
+    ? formatRouteTooltip(routeEntry, routeSlot?.carrier, routeSlot?.family)
+    : undefined;
   const hoveredBucket =
     hoveredIndex == null ? null : (line.buckets[hoveredIndex] ?? null);
   const tooltip = hoveredBucket
@@ -97,13 +108,12 @@ const MultiPingMetricRow = memo(function MultiPingMetricRow({
         )}
         {metric === "loss" && routeText && routeTone && (
           <span
-            className="multi-ping-route-badge"
+            className={clsx(
+              "multi-ping-route-badge",
+              routeIsUnknown && "is-empty",
+            )}
             data-tag={routeTone}
-            title={
-              routeEntry?.inferred
-                ? `${routeEntry.route}（推测线路）`
-                : (routeEntry?.route ?? undefined)
-            }
+            title={routeTooltip}
           >
             {routeText}
           </span>
