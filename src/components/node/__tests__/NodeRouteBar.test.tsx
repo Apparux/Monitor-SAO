@@ -44,7 +44,9 @@ describe("NodeRouteBar", () => {
     expect(html).toContain('role="tablist"');
     expect(html).toContain(">V4<");
     expect(html).toContain(">V6<");
-    expect(html).toContain("CN2 GIA*");
+    expect(html).toContain('<span class="route-capsule-label">CN2 GIA</span>');
+    expect(html).toContain('title="电信 V4 回程：CN2 GIA（依据骨干特征推断）"');
+    expect(html).not.toContain("*");
     expect(html).toContain("9929");
     expect(html).toContain("CMIN2");
     expect(html).toContain('aria-label="重新检测回程线路"');
@@ -65,7 +67,9 @@ describe("NodeRouteBar", () => {
       expect(html).not.toContain("route-family-switch");
       expect(html).not.toContain("route-family-static");
       expect(html).not.toContain('role="tablist"');
-      expect(html).toContain("CN2 GIA*");
+      expect(html).toContain('<span class="route-capsule-label">CN2 GIA</span>');
+      expect(html).toContain('title="电信 V4 回程：CN2 GIA（依据骨干特征推断）"');
+      expect(html).not.toContain("*");
       expect(html).toContain("9929");
       expect(html).toContain("CMIN2");
       expect(html).toContain('aria-label="重新检测回程线路"');
@@ -103,7 +107,8 @@ describe("NodeRouteBar", () => {
 
     const html = renderRouteBar({ uuid: "v4-with-empty-v6", route });
     expect(html).not.toContain("route-family-switch");
-    expect(html).toContain("CN2 GIA*");
+    expect(html).toContain('<span class="route-capsule-label">CN2 GIA</span>');
+    expect(html).not.toContain("*");
     expect(html).not.toContain('aria-label="重新检测回程线路"');
   });
 
@@ -158,7 +163,8 @@ describe("NodeRouteBar", () => {
     const tagIdx = html.indexOf("线路机");
     const groupIdx = html.indexOf("生产");
     const v4Idx = html.indexOf(">V4<");
-    const routeIdx = html.indexOf("CN2 GIA*");
+    const routeIdx = html.indexOf("CN2 GIA");
+    expect(html).not.toContain("*");
     const statusIdx = html.indexOf("route-bar-status");
     expect(tagIdx).toBeGreaterThan(-1);
     expect(groupIdx).toBeGreaterThan(tagIdx);
@@ -187,7 +193,8 @@ describe("NodeRouteBar", () => {
     expect(html).toContain("route-bar-items");
     expect(html).toContain("ip-stack-badge");
     expect(html).toContain("route-family-switch");
-    expect(html).toContain("CN2 GIA*");
+    expect(html).toContain('<span class="route-capsule-label">CN2 GIA</span>');
+    expect(html).not.toContain("*");
     expect(html.indexOf("ip-stack-badge")).toBeLessThan(html.indexOf("route-family-switch"));
   });
 

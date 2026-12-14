@@ -50,13 +50,15 @@ describe("routeProbe utilities", () => {
     expect(resolveRouteTagTone(null)).toBe("gray");
   });
 
-  it("formats inferred route badges with trailing asterisk and unknown routes as em-dash", () => {
+  it("formats inferred route badges without trailing asterisk and unknown routes as em-dash", () => {
     expect(isUnknownRoute("unknown")).toBe(true);
     expect(isUnknownRoute(" UNKNOWN ")).toBe(true);
     expect(isUnknownRoute(null)).toBe(false);
     expect(isUnknownRoute("CN2 GIA")).toBe(false);
 
-    expect(formatRouteBadgeText({ route: "CN2 GIA", inferred: true })).toBe("CN2 GIA*");
+    expect(formatRouteBadgeText({ route: "CN2 GIA", inferred: true })).toBe("CN2 GIA");
+    expect(formatRouteBadgeText({ route: "4837", inferred: true })).toBe("4837");
+    expect(formatRouteBadgeText({ route: "CMIN2", inferred: true })).toBe("CMIN2");
     expect(formatRouteBadgeText({ route: "9929", inferred: false })).toBe("9929");
     expect(formatRouteBadgeText({ route: "unknown", inferred: false })).toBe("—");
     expect(formatRouteBadgeText({ route: "UNKNOWN", inferred: true })).toBe("—");
@@ -66,7 +68,7 @@ describe("routeProbe utilities", () => {
 
   it("formats route tooltips distinguishing known, inferred, unknown, and empty entries", () => {
     expect(formatRouteTooltip({ route: "CN2 GIA", inferred: true }, "ct", "v4")).toBe(
-      "电信 V4 回程：CN2 GIA*（依据骨干特征推断）",
+      "电信 V4 回程：CN2 GIA（依据骨干特征推断）",
     );
     expect(formatRouteTooltip({ route: "9929", inferred: false }, "cu", "v6")).toBe(
       "联通 V6 回程：9929",

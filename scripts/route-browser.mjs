@@ -20,12 +20,24 @@ test("回程栏、三网详情与重测响应顺序", async (t) => {
     await page.goto(`${url}?mock=1&viewMode=${mode}&appearance=dark`);
     const bar = card.locator(".route-bar-items");
     await bar.getByText("线路机", { exact: true }).waitFor();
+    assert.deepEqual(
+      await bar.locator(".route-capsule-label").allTextContents(),
+      ["CN2 GIA", "CN2 GIA", "CN2 GIA"],
+    );
+    assert.equal(
+      await bar.locator(".route-capsule-pill").first().getAttribute("title"),
+      "电信 V4 回程：CN2 GIA（依据骨干特征推断）",
+    );
     await bar.getByRole("tab", { name: "V6" }).click();
     await bar.getByText("CMIN2").waitFor();
     if (mode !== "large") await card.getByRole("button", { name: /展开三网|三网详情/ }).click();
     await card.locator(".tri-net-row").nth(5).waitFor();
+    const triNetBadges = await card.locator(".tri-net-route-badge").allTextContents();
+    assert.deepEqual(triNetBadges, ["CN2 GIA", "CN2 GIA", "CN2 GIA", "9929", "9929", "CMIN2"]);
     if (mode === "large") {
       await card.locator(".multi-ping-metric-row").first().waitFor();
+      const multiPingBadges = await card.locator(".multi-ping-route-badge").allTextContents();
+      assert.ok(multiPingBadges.length > 0 && multiPingBadges.every((text) => !text.includes("*")));
       const singleStack = page.locator("#node-card-hongkong-bgp-02");
       await singleStack.locator(".tri-net-row").nth(2).waitFor();
       assert.equal(await singleStack.locator(".tri-net-row").count(), 3);

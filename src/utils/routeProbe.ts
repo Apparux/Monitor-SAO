@@ -71,7 +71,7 @@ export function formatRouteBadgeText(entry: NodeRouteEntry | null | undefined): 
   const name = entry?.route?.trim();
   if (!name) return null;
   if (isUnknownRoute(name)) return UNKNOWN_ROUTE_BADGE_TEXT;
-  return entry?.inferred ? `${name}*` : name;
+  return name;
 }
 
 export function formatRouteTooltip(
@@ -90,8 +90,7 @@ export function formatRouteTooltip(
   if (isUnknownRoute(name)) {
     return `${prefix}回程：已到达目标，未识别骨干线路`;
   }
-  const badgeText = entry?.inferred ? `${name}*` : name;
-  return `${prefix}回程：${badgeText}${entry?.inferred ? "（依据骨干特征推断）" : ""}`;
+  return `${prefix}回程：${name}${entry?.inferred ? "（依据骨干特征推断）" : ""}`;
 }
 
 export function resolveRouteRegion(route: NodeRouteInfo | null | undefined): string {

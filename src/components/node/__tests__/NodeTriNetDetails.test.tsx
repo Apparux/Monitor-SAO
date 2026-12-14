@@ -156,4 +156,38 @@ describe("NodeTriNetDetails", () => {
     );
     expect(html.match(/class="tri-net-route-spacer"/g)).toHaveLength(1);
   });
+
+  it("omits trailing asterisk on inferred route badges while preserving inferred tooltip", () => {
+    const inferredRoute: NodeRouteInfo = {
+      tested_at: 1765359000,
+      region: "福建",
+      pending: false,
+      can_retest: false,
+      v4: {
+        ct: { route: "CN2 GIA", inferred: true },
+        cu: { route: "4837", inferred: true },
+        cm: { route: "CMIN2", inferred: true },
+      },
+      v6: null,
+    };
+
+    const html = renderTriNet({
+      uuid: "inferred-tri-net",
+      route: inferredRoute,
+      hasIpv4: true,
+      hasIpv6: false,
+      pingLines: V4_PING_LINES,
+    });
+
+    expect(html).not.toContain("*");
+    expect(html).toContain(
+      '<span class="tri-net-route-badge" data-tag="orange" title="电信 V4 回程：CN2 GIA（依据骨干特征推断）">CN2 GIA</span>',
+    );
+    expect(html).toContain(
+      '<span class="tri-net-route-badge" data-tag="red" title="联通 V4 回程：4837（依据骨干特征推断）">4837</span>',
+    );
+    expect(html).toContain(
+      '<span class="tri-net-route-badge" data-tag="cyan" title="移动 V4 回程：CMIN2（依据骨干特征推断）">CMIN2</span>',
+    );
+  });
 });
