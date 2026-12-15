@@ -135,6 +135,7 @@ export const NodeCard = memo(function NodeCard({
     expireColor,
     uptime,
     renewalPrice,
+    bandwidth,
     loadFraction,
     upRate,
     downRate,
@@ -258,6 +259,7 @@ export const NodeCard = memo(function NodeCard({
               uptime={uptime}
               footerTags={visibleFooterTags}
               renewalPrice={renewalPrice}
+              bandwidth={bandwidth}
             />
           </div>
         </div>
@@ -395,6 +397,7 @@ export const NodeCard = memo(function NodeCard({
           uptime={uptime}
           footerTags={visibleFooterTags}
           renewalPrice={renewalPrice}
+          bandwidth={bandwidth}
         />
       </div>
     </article>
@@ -782,18 +785,32 @@ function FooterPriceChip({ renewalPrice, titled }: { renewalPrice: string; title
   );
 }
 
+function FooterBandwidthChip({ bandwidth, titled }: { bandwidth: string; titled?: boolean }) {
+  return (
+    <span
+      className="dstatus-bandwidth-chip"
+      title={titled ? `端口带宽：${bandwidth}` : undefined}
+    >
+      <Gauge size={12} strokeWidth={2.2} aria-hidden />
+      <span className="dstatus-bandwidth-text">{bandwidth}</span>
+    </span>
+  );
+}
+
 function NodeCardFooter({
   expire,
   expireColor,
   uptime,
   footerTags,
   renewalPrice,
+  bandwidth,
 }: {
   expire: DisplayStat;
   expireColor: string;
   uptime: DisplayStat;
   footerTags: DisplayTag[];
   renewalPrice: string | null;
+  bandwidth: string | null;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
@@ -804,6 +821,10 @@ function NodeCardFooter({
   const tagTitle = joinTagTitle(footerTags);
 
   useLayoutEffect(() => {
+    if (footerTags.length === 0) {
+      setVisibleTagCount(0);
+      return;
+    }
     const row = rowRef.current;
     const measure = measureRef.current;
     if (!row || !measure) return;
@@ -816,9 +837,12 @@ function NodeCardFooter({
       const availableWidth = row.clientWidth;
       const children = Array.from(measure.children) as HTMLElement[];
       const tagWidths = children.slice(0, footerTags.length).map((child) => child.offsetWidth);
-      const priceWidth = renewalPrice ? (children[footerTags.length]?.offsetWidth ?? 0) : 0;
+      const pinnedWidths = children.slice(footerTags.length).map((child) => child.offsetWidth);
 
-      let usedWidth = renewalPrice ? priceWidth : 0;
+      let usedWidth = pinnedWidths.reduce(
+        (sum, width, index) => sum + (index > 0 ? gap : 0) + width,
+        0,
+      );
       let nextVisibleCount = 0;
 
       for (const width of tagWidths) {
@@ -828,7 +852,7 @@ function NodeCardFooter({
         nextVisibleCount += 1;
       }
 
-      // 绝不塌成空行:就算第一个 tag 比价格 chip 之后剩的空间还宽,也照样显示,交给 CSS 省略号截断。
+      // 绝不塌成空行:就算第一个 tag 比价格/带宽 chip 之后剩的空间还宽,也照样显示,交给 CSS 省略号截断。
       if (nextVisibleCount === 0 && tagWidths.length > 0) nextVisibleCount = 1;
 
       setVisibleTagCount((current) =>
@@ -857,7 +881,7 @@ function NodeCardFooter({
       observer?.disconnect();
       if (!observer) window.removeEventListener("resize", updateVisibleTags);
     };
-  }, [footerTags, renewalPrice]);
+  }, [footerTags, renewalPrice, bandwidth]);
 
   return (
     <div className="server-card-footer">
@@ -877,20 +901,24 @@ function NodeCardFooter({
           color={expireColor}
         />
       </div>
-      {(footerTags.length > 0 || renewalPrice) && (
+      {(footerTags.length > 0 || renewalPrice || bandwidth) && (
         <>
           <div className="dstatus-tags-row" ref={rowRef} title={footerTags.length > 0 ? tagTitle : undefined}>
             {visibleTags.map((tag, index) => (
               <FooterTagChip key={`${tag.label}-${index}`} tag={tag} />
             ))}
             {renewalPrice && <FooterPriceChip renewalPrice={renewalPrice} titled />}
+            {bandwidth && <FooterBandwidthChip bandwidth={bandwidth} titled />}
           </div>
-          <div className="dstatus-tags-row dstatus-tags-measure" ref={measureRef} aria-hidden>
-            {footerTags.map((tag, index) => (
-              <FooterTagChip key={`${tag.label}-${index}`} tag={tag} />
-            ))}
-            {renewalPrice && <FooterPriceChip renewalPrice={renewalPrice} />}
-          </div>
+          {footerTags.length > 0 && (
+            <div className="dstatus-tags-row dstatus-tags-measure" ref={measureRef} aria-hidden>
+              {footerTags.map((tag, index) => (
+                <FooterTagChip key={`${tag.label}-${index}`} tag={tag} />
+              ))}
+              {renewalPrice && <FooterPriceChip renewalPrice={renewalPrice} />}
+              {bandwidth && <FooterBandwidthChip bandwidth={bandwidth} />}
+            </div>
+          )}
         </>
       )}
     </div>

@@ -75,6 +75,7 @@ function MiniChips({
   nodeTags,
   tags,
   renewalPrice,
+  bandwidth,
   hasIpv4,
   hasIpv6,
   showNodeTags,
@@ -85,6 +86,7 @@ function MiniChips({
   nodeTags: string[];
   tags: MiniTag[];
   renewalPrice: string | null;
+  bandwidth: string | null;
   hasIpv4: boolean;
   hasIpv6: boolean;
   showNodeTags: boolean;
@@ -109,11 +111,21 @@ function MiniChips({
   ) : null;
   return (
     <>
-      {renewalPrice && (
-        <span className="mini-node-price-tag" title={`续费价格 ${renewalPrice}`}>
-          <CircleDollarSign size={11} strokeWidth={2.2} />
-          {renewalPrice}
-        </span>
+      {(renewalPrice || bandwidth) && (
+        <div className="mini-node-meta-row">
+          {renewalPrice && (
+            <span className="mini-node-price-tag" title={`续费价格 ${renewalPrice}`}>
+              <CircleDollarSign size={11} strokeWidth={2.2} />
+              {renewalPrice}
+            </span>
+          )}
+          {bandwidth && (
+            <span className="mini-node-bandwidth-tag" title={`端口带宽：${bandwidth}`}>
+              <Gauge size={11} strokeWidth={2.2} aria-hidden />
+              <span className="dstatus-bandwidth-text">{bandwidth}</span>
+            </span>
+          )}
+        </div>
       )}
       <NodeRouteBar uuid={uuid} route={route} leading={leading} density="mini" />
     </>
@@ -439,6 +451,7 @@ export const MiniNodeCard = memo(function MiniNodeCard({
     route,
     footerTags,
     renewalPrice,
+    bandwidth,
     loadFraction,
     upRate,
     downRate,
@@ -472,6 +485,7 @@ export const MiniNodeCard = memo(function MiniNodeCard({
             nodeTags={nodeTags}
             tags={footerTags}
             renewalPrice={renewalPrice}
+            bandwidth={bandwidth}
             hasIpv4={hasIpv4}
             hasIpv6={hasIpv6}
             showNodeTags={showNodeTags}
@@ -532,6 +546,7 @@ export const MiniNodeCard = memo(function MiniNodeCard({
         nodeTags={nodeTags}
         tags={footerTags}
         renewalPrice={renewalPrice}
+        bandwidth={bandwidth}
         hasIpv4={hasIpv4}
         hasIpv6={hasIpv6}
         showNodeTags={showNodeTags}

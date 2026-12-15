@@ -373,6 +373,7 @@ function buildCompactLeadingBadges({
   subtitle,
   nodeTags,
   tags,
+  bandwidth,
   hasIpv4,
   hasIpv6,
   showNodeTags,
@@ -381,6 +382,7 @@ function buildCompactLeadingBadges({
   subtitle: string;
   nodeTags: string[];
   tags: CompactTag[];
+  bandwidth: string | null;
   hasIpv4: boolean;
   hasIpv6: boolean;
   showNodeTags: boolean;
@@ -398,7 +400,7 @@ function buildCompactLeadingBadges({
   const showV4 = showIpStack && hasIpv4;
   const showV6 = showIpStack && hasIpv6;
   const hasTags = visibleNodeTags.length > 0 || extraTags.length > 0;
-  if (!showSubtitle && !showV4 && !showV6 && !hasTags) return null;
+  if (!showSubtitle && !showV4 && !showV6 && !hasTags && !bandwidth) return null;
 
   return (
     <>
@@ -428,6 +430,12 @@ function buildCompactLeadingBadges({
         </span>
       )}
       <IpStackBadges hasIpv4={showV4} hasIpv6={showV6} />
+      {bandwidth && (
+        <span className="dstatus-bandwidth-chip" title={`端口带宽：${bandwidth}`}>
+          <Gauge size={11} strokeWidth={2.2} aria-hidden />
+          <span className="dstatus-bandwidth-text">{bandwidth}</span>
+        </span>
+      )}
     </>
   );
 }
@@ -756,6 +764,7 @@ export const CompactNodeCard = memo(function CompactNodeCard({
     footerTags,
     subtitle,
     compactRenewalPrice,
+    bandwidth,
     isPriceVisible,
     expire,
     expireColor,
@@ -793,6 +802,7 @@ export const CompactNodeCard = memo(function CompactNodeCard({
     subtitle,
     nodeTags,
     tags: footerTags,
+    bandwidth,
     hasIpv4,
     hasIpv6,
     showNodeTags,

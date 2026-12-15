@@ -79,11 +79,20 @@
 
 .route-bar-items > .node-tag-pill,
 .route-bar-items > .ip-stack-badge,
-.route-bar-items > .compact-node-tag {
+.route-bar-items > .compact-node-tag,
+.route-bar-items > .dstatus-bandwidth-chip {
   height: 22px;
   min-height: 22px;
   max-height: 22px;
   border-radius: 7px;
+}
+
+.route-bar-items > .dstatus-bandwidth-chip {
+  box-sizing: border-box;
+  gap: 4px;
+  padding: 0 0.5rem;
+  font-size: 10.5px;
+  line-height: 1;
 }
 
 .route-family-switch {

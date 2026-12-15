@@ -257,8 +257,17 @@
   color: color-mix(in srgb, var(--status-offline) 60%, var(--text-secondary) 40%);
 }
 
+.node-list-meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
 .node-list-row .dstatus-tag-chip,
-.node-list-row .dstatus-price-chip {
+.node-list-row .dstatus-price-chip,
+.node-list-row .dstatus-bandwidth-chip {
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 6px;

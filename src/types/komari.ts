@@ -124,6 +124,14 @@ export const NodeInfoSchema = z
     ipv6: looseString.default(""),
     has_ipv4: z.boolean().optional(),
     has_ipv6: z.boolean().optional(),
+    bandwidth: z
+      .unknown()
+      .transform((v) => {
+        if (typeof v !== "string") return null;
+        const trimmed = v.trim();
+        return trimmed.length > 0 ? trimmed : null;
+      })
+      .default(null),
     route: NodeRouteInfoSchema.nullable().optional().default(null),
     created_at: looseString.default(""),
     updated_at: looseString.default(""),

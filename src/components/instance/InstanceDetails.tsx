@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { useNodeMeta, useNodeMetrics } from "@/hooks/useNode";
+import { sanitizeNodeBandwidth } from "@/types/monitor";
 import { useMinuteClock } from "@/hooks/useClock";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { useTodayTrafficStats } from "@/hooks/useTodayTrafficStats";
@@ -69,6 +70,7 @@ export function InstanceDetails({
     : null;
   const trimmedName = meta.name?.trim();
   const panelTitle = trimmedName ? `${trimmedName} 信息` : "实例信息";
+  const bandwidth = sanitizeNodeBandwidth(meta.bandwidth);
   const nodeTags = themeSettings.showNodeTags ? (meta.node_tags ?? []) : [];
   const showV4 = themeSettings.showIpStack && (meta.has_ipv4 ?? Boolean(meta.ipv4));
   const showV6 = themeSettings.showIpStack && (meta.has_ipv6 ?? Boolean(meta.ipv6));
@@ -150,6 +152,7 @@ export function InstanceDetails({
 
         <div className="instance-info-group">
           <div className="instance-info-group-title">网络</div>
+          {bandwidth ? <InfoRow label="带宽" value={bandwidth} /> : null}
           <InfoRow
             label={isOnline ? "实时网络" : "缓存网络"}
             value={`↑ ${formatBytes(metrics.netUp)}/s · ↓ ${formatBytes(metrics.netDown)}/s`}

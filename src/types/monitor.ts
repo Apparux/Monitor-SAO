@@ -76,6 +76,7 @@ export interface MonitorNode {
   ipv6_auto?: string;
   has_ipv4?: boolean;
   has_ipv6?: boolean;
+  bandwidth?: string | null;
   tags?: string[] | string;
   route?: NodeRouteInfo | null;
   addresses?: Array<{ address: string; source?: string }>;
@@ -143,6 +144,13 @@ export interface MonitorMetricsHistoryResponse {
   step?: number;
 }
 
+/** 清洗节点端口带宽文案：仅保留非空裁剪字符串，空串/null/undefined/非字符串统一归为 null */
+export function sanitizeNodeBandwidth(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 /** 检查并防御性修复畸形或缺失的 metrics 数据，防止单节点异常引发全屏报错 */
 export function safeMonitorNodes(raw: unknown): MonitorNode[] {
   if (!raw) return [];
@@ -174,11 +182,13 @@ export function safeMonitorNodes(raw: unknown): MonitorNode[] {
         : typeof rawNodeObj.region === "string"
           ? rawNodeObj.region
           : "";
+    const safeBandwidth = sanitizeNodeBandwidth(rawNodeObj.bandwidth);
     const node = {
       ...(item as MonitorNode),
       id: safeId as number,
       country: safeCountry,
       group: safeGroup,
+      bandwidth: safeBandwidth,
     };
 
     const m = node.metrics as Record<string, unknown> | null | undefined;
@@ -371,6 +381,7 @@ export function convertMonitorNodeToInfo(node: MonitorNode): NodeInfo {
   const legacyTags = typeof node.tags === "string" ? node.tags : "";
   const hasIpv4 = typeof node.has_ipv4 === "boolean" ? node.has_ipv4 : Boolean(ipv4);
   const hasIpv6 = typeof node.has_ipv6 === "boolean" ? node.has_ipv6 : Boolean(ipv6);
+  const bandwidth = sanitizeNodeBandwidth(node.bandwidth);
   const route = sanitizeNodeRoute(node.route);
 
   return {
@@ -407,6 +418,7 @@ export function convertMonitorNodeToInfo(node: MonitorNode): NodeInfo {
     ipv6,
     has_ipv4: hasIpv4,
     has_ipv6: hasIpv6,
+    bandwidth,
     route,
     created_at: "",
     updated_at: node.last_seen ? new Date(node.last_seen * 1000).toISOString() : "",

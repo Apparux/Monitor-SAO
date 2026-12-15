@@ -196,5 +196,57 @@ describe("Komari schemas", () => {
     const parsedSchema = NodeInfoSchema.parse({ uuid: "n-1", traffic_base: 1000 });
     expect(parsedSchema.traffic_base).toBe(1000);
   });
+
+  it("sanitizes optional bandwidth in safeMonitorNodes, convertMonitorNodeToInfo, and NodeInfoSchema", () => {
+    const safeNodes = safeMonitorNodes([
+      { id: 31, name: "Trimmed", bandwidth: " 500Mbps ", sort: 1 },
+      { id: 32, name: "Asymmetric", bandwidth: "30M/100M", sort: 2 },
+      { id: 33, name: "Empty", bandwidth: "", sort: 3 },
+      { id: 34, name: "Spaces", bandwidth: "   \t ", sort: 4 },
+      { id: 35, name: "Null", bandwidth: null, sort: 5 },
+      { id: 36, name: "Missing", sort: 6 },
+      { id: 37, name: "NonString", bandwidth: 500, sort: 7 },
+    ]);
+
+    expect(safeNodes.map((node) => node.bandwidth)).toEqual([
+      "500Mbps",
+      "30M/100M",
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+
+    expect(safeNodes.map((node) => convertMonitorNodeToInfo(node).bandwidth)).toEqual([
+      "500Mbps",
+      "30M/100M",
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+
+    // convertMonitorNodeToInfo 单独调用时也应完成裁剪与空值归一化
+    const directInfo = convertMonitorNodeToInfo({
+      id: 38,
+      name: "Direct",
+      sort: 8,
+      public: true,
+      online: true,
+      country: "JP",
+      last_seen: 1700000000,
+      os: "linux",
+      metrics: null,
+      bandwidth: "  1Gbps  ",
+    });
+    expect(directInfo.bandwidth).toBe("1Gbps");
+
+    expect(NodeInfoSchema.parse({ uuid: "bw-1", bandwidth: " 200Mbps " }).bandwidth).toBe("200Mbps");
+    expect(NodeInfoSchema.parse({ uuid: "bw-2", bandwidth: "   " }).bandwidth).toBeNull();
+    expect(NodeInfoSchema.parse({ uuid: "bw-3", bandwidth: null }).bandwidth).toBeNull();
+    expect(NodeInfoSchema.parse({ uuid: "bw-4" }).bandwidth).toBeNull();
+  });
 });
 

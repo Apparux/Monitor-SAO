@@ -1,5 +1,5 @@
 import { memo, useCallback, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, CircleDollarSign } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, CircleDollarSign, Gauge } from "lucide-react";
 import { clsx } from "clsx";
 import { Flag } from "@/components/ui/Flag";
 import { OsLogo } from "@/components/ui/OsLogo";
@@ -258,6 +258,7 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
     expireColor,
     uptime,
     renewalPrice,
+    bandwidth,
     hasRealHomepagePingBinding,
     loadFraction,
     upRate,
@@ -286,6 +287,7 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
   const usedPct = `${Math.round(clamp01(traffic.fraction) * 100)}%`;
   const rowLabel = [
     node.name,
+    bandwidth ? `带宽 ${bandwidth}` : null,
     `系统 ${formatOsLabel(osName, node.os)}`,
     `CPU ${pctText(node.cpuPct)}`,
     `内存 ${pctText(node.ramPct)}`,
@@ -299,7 +301,9 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
     `运行 ${uptime.value}${uptime.unit}`,
     `到期 ${expire.value}${expire.unit}`,
     "查看详情",
-  ].join("，");
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join("，");
 
   return (
     <div id={`node-card-${uuid}`} className={clsx("node-list-item", isOffline && "is-offline")}>
@@ -329,11 +333,21 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
                 </button>
               )}
             </div>
-            {renewalPrice && (
-              <span className="dstatus-price-chip">
-                <CircleDollarSign size={12} strokeWidth={2.2} />
-                {renewalPrice}
-              </span>
+            {(renewalPrice || bandwidth) && (
+              <div className="node-list-meta-chips">
+                {renewalPrice && (
+                  <span className="dstatus-price-chip" title={`续费价格 ${renewalPrice}`}>
+                    <CircleDollarSign size={12} strokeWidth={2.2} />
+                    {renewalPrice}
+                  </span>
+                )}
+                {bandwidth && (
+                  <span className="dstatus-bandwidth-chip" title={`端口带宽：${bandwidth}`}>
+                    <Gauge size={12} strokeWidth={2.2} aria-hidden />
+                    <span className="dstatus-bandwidth-text">{bandwidth}</span>
+                  </span>
+                )}
+              </div>
             )}
             <NodeRouteBar
               uuid={node.uuid}

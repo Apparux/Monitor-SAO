@@ -134,6 +134,7 @@ function createBaseModel(overrides: Record<string, unknown> = {}) {
       node_tags: [],
       has_ipv4: true,
       has_ipv6: false,
+      bandwidth: null,
       route: V4_ROUTE,
       created_at: "",
       updated_at: "",
@@ -182,6 +183,7 @@ function createBaseModel(overrides: Record<string, unknown> = {}) {
     expireColor: "var(--text-secondary)",
     uptime: { value: "1", unit: "天" },
     renewalPrice: null,
+    bandwidth: null,
     loadFraction: 0.1,
     upRate: { value: "1.0", unit: "KB/s" },
     downRate: { value: "2.0", unit: "KB/s" },
@@ -356,5 +358,59 @@ describe("NodeCard tri-net & ping deduplication", () => {
     expect(html).toContain("CN2 GIA");
     expect(html).toContain("4837");
     expect(html).toContain("CMIN2");
+  });
+});
+
+describe("NodeCard bandwidth pill display", () => {
+  it("renders bandwidth pill next to price pill in both layered and classic templates", () => {
+    for (const serverCardTemplate of ["layered", "classic"] as const) {
+      const html = renderNodeCard(
+        { serverCardTemplate },
+        { renewalPrice: "USD3/月", bandwidth: "500Mbps" },
+      );
+
+      expect(html).toContain('class="dstatus-tags-row"');
+      expect(html).toContain('class="dstatus-price-chip"');
+      expect(html).toContain("USD3/月");
+      expect(html).toContain('class="dstatus-bandwidth-chip"');
+      expect(html).toContain('title="端口带宽：500Mbps"');
+      expect(html).toContain("500Mbps");
+      expect(html.indexOf("dstatus-price-chip")).toBeLessThan(
+        html.indexOf("dstatus-bandwidth-chip"),
+      );
+    }
+  });
+
+  it("renders bandwidth pill cleanly on free nodes without a price pill (layered & classic)", () => {
+    for (const serverCardTemplate of ["layered", "classic"] as const) {
+      const html = renderNodeCard(
+        { serverCardTemplate },
+        { renewalPrice: null, bandwidth: "200Mbps" },
+      );
+
+      expect(html).toContain('class="dstatus-tags-row"');
+      expect(html).not.toContain('class="dstatus-price-chip"');
+      expect(html).toContain('class="dstatus-bandwidth-chip"');
+      expect(html).toContain('title="端口带宽：200Mbps"');
+      expect(html).toContain("200Mbps");
+    }
+  });
+
+  it("renders nothing for bandwidth when unset (zero layout change)", () => {
+    for (const serverCardTemplate of ["layered", "classic"] as const) {
+      const noPriceHtml = renderNodeCard(
+        { serverCardTemplate },
+        { renewalPrice: null, bandwidth: null, footerTags: [] },
+      );
+      expect(noPriceHtml).not.toContain("dstatus-tags-row");
+      expect(noPriceHtml).not.toContain("dstatus-bandwidth-chip");
+
+      const priceOnlyHtml = renderNodeCard(
+        { serverCardTemplate },
+        { renewalPrice: "USD3/月", bandwidth: null, footerTags: [] },
+      );
+      expect(priceOnlyHtml).toContain('class="dstatus-price-chip"');
+      expect(priceOnlyHtml).not.toContain("dstatus-bandwidth-chip");
+    }
   });
 });
