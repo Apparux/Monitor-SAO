@@ -1,0 +1,20 @@
+{
+  "repo_name": "Apparux/Monitor-SAO",
+  "upstream_repo": "WAOR/Monitor-SAO",
+  "version_scheme": "sao-theme",
+  "lockfiles": [
+    "package-lock.json"
+  ],
+  "keep_ours_patterns": [
+    ".github/release-notes/*"
+  ],
+  "search_subdirs": [],
+  "fork_context": [
+    "theme.json MUST keep `\"url\": \"https://github.com/Apparux/Monitor-SAO\"`, `\"short\": \"sao\"`, and keep the fork version aligned with package.json (never downgrade to upstream version).",
+    "theme.json config array MUST keep all fork config keys (`showNodeTags`, `showIpStack`, `showRouteBadges`, `showTriNetDetails`) alongside any newly added upstream config keys.",
+    "Preserve all fork UI features across standard, compact, mini, list, and instance views: tri-net return route badges and retest button (`NodeRouteBar`, `NodeTriNetDetails`, `useRouteRetest`, `routeProbe`), custom node tags (`showNodeTags`), IPv4/IPv6 badges (`IpStackBadges`, `showIpStack`), optional node port bandwidth display (`portBandwidth` / `port_bandwidth`), and deduplicated tri-net ping rows.",
+    "Preserve fork schema fields in `src/types/komari.ts` and `src/types/monitor.ts` (e.g. route probe fields, tags, IPv4/IPv6 flags, port bandwidth) alongside any new upstream schema fields.",
+    "Preserve `scripts/route-browser.mjs` and all fork unit tests (`NodeRouteBar.test.tsx`, `NodeTriNetDetails.test.tsx`, `NodeViewsBandwidth.test.tsx`, `NodeCard.test.tsx`, `MultiPingStatus.test.tsx`, `routeProbe.test.ts`).",
+    ".github/workflows/build-package.yml MUST keep `npm run test:browser`, `npm run package`, and `npm run package:zip`."
+  ]
+}
