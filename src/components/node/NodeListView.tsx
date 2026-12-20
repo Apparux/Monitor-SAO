@@ -8,7 +8,7 @@ import { usePreferences } from "@/hooks/usePreferences";
 import { useMetricColorsVersion } from "@/hooks/useMetricColors";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { formatBytes } from "@/utils/format";
-import { speedRateColor } from "@/utils/metricTone";
+import { speedRateTextColor, trafficUsageTextColor } from "@/utils/metricTone";
 import { CanvasStrip, fillRoundedRect, safeCanvasColor } from "./CanvasStrip";
 import { IpStackBadges } from "./IpStackBadges";
 import { LatencyBars } from "./LatencyBars";
@@ -161,9 +161,9 @@ function StackLine({
   color?: string;
 }) {
   return (
-    <span className="node-list-line" style={color ? { color } : undefined}>
+    <span className="node-list-line">
       {icon && <span className="node-list-line-icon">{icon}</span>}
-      <span className="node-list-line-value tabular">
+      <span className="node-list-line-value tabular" style={color ? { color } : undefined}>
         {value}
         {unit && <small>{unit}</small>}
       </span>
@@ -399,25 +399,40 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
             icon={<ArrowUp size={11} strokeWidth={2.4} />}
             value={upRate.value}
             unit={upRate.unit}
-            color={speedRateColor(upRate.unit, metricColors)}
+            color={speedRateTextColor(upRate.unit, metricColors)}
           />
           <StackLine
             icon={<ArrowDown size={11} strokeWidth={2.4} />}
             value={downRate.value}
             unit={downRate.unit}
-            color={speedRateColor(downRate.unit, metricColors)}
+            color={speedRateTextColor(downRate.unit, metricColors)}
           />
         </div>
 
         <div
           className="node-list-cell col-traffic"
-          title={`剩余 ${traffic.remainingLabel} · ${traffic.detail}`}
+          title={[`剩余 ${traffic.remainingLabel}`, traffic.detail, traffic.cycle?.summary]
+            .filter(Boolean)
+            .join(" · ")}
         >
           <div className="node-list-traffic-rows">
-            <StackLine icon={<ArrowUp size={11} strokeWidth={2.1} />} value={formatBytes(node.trafficUp, node.traffic_base)} />
-            <StackLine icon={<ArrowDown size={11} strokeWidth={2.1} />} value={formatBytes(node.trafficDown, node.traffic_base)} />
+            <StackLine
+              icon={<ArrowUp size={11} strokeWidth={2.1} />}
+              value={formatBytes(node.trafficUp, node.traffic_base)}
+              color="var(--text-primary)"
+            />
+            <StackLine
+              icon={<ArrowDown size={11} strokeWidth={2.1} />}
+              value={formatBytes(node.trafficDown, node.traffic_base)}
+              color="var(--text-primary)"
+            />
           </div>
-          <span className="node-list-traffic-quota" style={{ color: traffic.color }}>
+          <span
+            className="node-list-traffic-quota"
+            style={{
+              color: trafficUsageTextColor(traffic.fraction, traffic.remainingLabel === "∞"),
+            }}
+          >
             {usedPct}
           </span>
         </div>
@@ -434,7 +449,7 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
         </div>
 
         <div className="node-list-cell col-life node-list-stack">
-          <StackLine value={uptime.value} unit={uptime.unit} color={metricColors.cpu} />
+          <StackLine value={uptime.value} unit={uptime.unit} color="var(--card-tone-accent)" />
           <StackLine value={expire.value} unit={expire.unit} color={expireColor} />
         </div>
       </div>

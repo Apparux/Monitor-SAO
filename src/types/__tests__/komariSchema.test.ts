@@ -248,5 +248,18 @@ describe("Komari schemas", () => {
     expect(NodeInfoSchema.parse({ uuid: "bw-3", bandwidth: null }).bandwidth).toBeNull();
     expect(NodeInfoSchema.parse({ uuid: "bw-4" }).bandwidth).toBeNull();
   });
-});
 
+  it("maps traffic_reset_day and month_start from MonitorNode cleanly", () => {
+    const [validNode, invalidNode] = safeMonitorNodes([
+      { id: 25, name: "Monthly", traffic_reset_day: 15, month_start: "2026-12-15", sort: 1 },
+      { id: 26, name: "Unset", traffic_reset_day: 0, month_start: "   ", sort: 2 },
+    ]);
+
+    expect(convertMonitorNodeToInfo(validNode)).toMatchObject({
+      traffic_reset_day: 15,
+      month_start: "2026-12-15",
+    });
+    expect(convertMonitorNodeToInfo(invalidNode).traffic_reset_day).toBeUndefined();
+    expect(convertMonitorNodeToInfo(invalidNode).month_start).toBeUndefined();
+  });
+});

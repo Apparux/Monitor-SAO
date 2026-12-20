@@ -111,6 +111,22 @@ export const NodeInfoSchema = z
     last_seen_ago: z.number().nullable().optional(),
     traffic_limit: looseNumber.default(0),
     traffic_limit_type: looseString.default(""),
+    traffic_reset_day: z
+      .union([z.number(), z.string()])
+      .optional()
+      .transform((v) => {
+        if (v === undefined || v === "") return undefined;
+        const parsed = typeof v === "number" ? v : Number.parseInt(v, 10);
+        return Number.isFinite(parsed) && parsed >= 1 && parsed <= 31
+          ? Math.trunc(parsed)
+          : undefined;
+      })
+      .catch(undefined),
+    month_start: z
+      .string()
+      .optional()
+      .transform((v) => (v && v.trim() ? v.trim() : undefined))
+      .catch(undefined),
     traffic_base: z
       .union([z.number(), z.string()])
       .optional()
@@ -323,10 +339,18 @@ export interface ThemeSettings {
   showIpStack?: boolean;
   showRouteBadges?: boolean;
   showTriNetDetails?: boolean;
-  /** 首页右侧集群状态卡片的展示模式：经典上下双层（classic）、机架方格矩阵（nodes）。 */
-  clusterOverviewMode?: "classic" | "nodes";
-  /** 是否允许点击集群状态卡片在趋势大盘与方格矩阵之间 3D 双面翻转（默认开启） */
+  /** 首页右侧集群状态卡片的展示模式：趋势大盘（classic）、方格矩阵（nodes）、点状地图（worldmap-dotted）、轮廓地图（worldmap-outline）；兼容旧值 worldmap。 */
+  clusterOverviewMode?: "classic" | "nodes" | "worldmap" | "worldmap-dotted" | "worldmap-outline";
+  /** 是否允许点击集群状态卡片在两种形态之间 3D 双面翻转（默认开启） */
   enableClusterFlip?: boolean;
+  /** 3D 双面翻转时的背面展示模式（可任意选择与正面不同的形态） */
+  clusterFlipBackMode?: "classic" | "nodes" | "worldmap" | "worldmap-dotted" | "worldmap-outline";
+  /** 全球地图底图风格（兼容旧配置，现已拆分为独立卡片 worldmap-dotted / worldmap-outline） */
+  worldMapStyle?: "dotted" | "outline";
+  /** 全球地图是否开启主题底图染色（兼容旧字段，优先使用 worldMapTintedModes 按卡片独立控制） */
+  enableWorldMapTint?: boolean;
+  /** 开启主题底图染色的地图卡片列表（"dotted" | "outline" 彼此独立，默认空数组即全中性灰底图） */
+  worldMapTintedModes?: ("dotted" | "outline")[];
   /** 机架方格矩阵配色风格。 */
   matrixColorTheme?: MatrixColorTheme;
   /** 模拟数据填充空闲机位插槽。 */

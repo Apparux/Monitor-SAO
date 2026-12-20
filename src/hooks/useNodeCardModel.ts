@@ -28,7 +28,12 @@ import {
   resolveCustomLossColor,
   trafficUsageColor,
 } from "@/utils/metricTone";
-import { resolveTrafficUsage, trafficTypeLabel, type TrafficDisplay } from "@/utils/traffic";
+import {
+  resolveMonthlyTrafficCycleDisplay,
+  resolveTrafficUsage,
+  trafficTypeLabel,
+  type TrafficDisplay,
+} from "@/utils/traffic";
 import { resolveOsInfo } from "@/components/ui/OsLogo";
 import {
   hasHomepagePingTaskBinding,
@@ -267,6 +272,11 @@ export function useNodeCardModel(
     const trafficColor = trafficUsage.unlimited
       ? "var(--status-success)"
       : trafficUsageColor(trafficUsage.fraction);
+    const trafficCycle = resolveMonthlyTrafficCycleDisplay(
+      meta.traffic_reset_day,
+      meta.traffic_limit,
+      meta.month_start,
+    );
     const traffic: TrafficDisplay = {
       fraction: trafficUsage.fraction,
       color: trafficColor,
@@ -275,6 +285,7 @@ export function useNodeCardModel(
         : formatBytes(trafficUsage.remaining, meta.traffic_base),
       detail: `${trafficUsedLabel} / ${trafficLimitLabel}`,
       typeLabel: trafficTypeLabel(meta.traffic_limit_type),
+      cycle: trafficCycle,
     };
 
     return {

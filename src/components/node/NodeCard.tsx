@@ -25,6 +25,7 @@ import { getVisibleTriNetTaskIds } from "@/utils/routeProbe";
 import {
   buildTrafficQuotaSegmentColors,
   speedRateColor,
+  speedRateTextColor,
   trafficQuotaSegmentColor,
 } from "@/utils/metricTone";
 import { Flag } from "@/components/ui/Flag";
@@ -232,6 +233,8 @@ export const NodeCard = memo(function NodeCard({
                 remainingLabel={traffic.remainingLabel}
                 detail={traffic.detail}
                 typeLabel={traffic.typeLabel}
+                cycleCompactText={traffic.cycle?.compactText ?? null}
+                cycleSummary={traffic.cycle?.summary ?? null}
                 segmentColors={trafficSegmentColors}
               />
 
@@ -241,13 +244,13 @@ export const NodeCard = memo(function NodeCard({
                     icon={<Network size={13} strokeWidth={2} />}
                     label="TCP 连接"
                     value={node.connectionsTcp.toLocaleString()}
-                    color="var(--progress-network)"
+                    color="var(--text-primary)"
                   />
                   <FooterStat
                     icon={<Network size={13} strokeWidth={2} />}
                     label="UDP 连接"
                     value={node.connectionsUdp.toLocaleString()}
-                    color="var(--progress-network)"
+                    color="var(--text-primary)"
                   />
                 </div>
               )}
@@ -340,6 +343,8 @@ export const NodeCard = memo(function NodeCard({
             remainingLabel={traffic.remainingLabel}
             detail={traffic.detail}
             typeLabel={traffic.typeLabel}
+            cycleCompactText={traffic.cycle?.compactText ?? null}
+            cycleSummary={traffic.cycle?.summary ?? null}
             segmentColors={trafficSegmentColors}
           />
 
@@ -349,13 +354,13 @@ export const NodeCard = memo(function NodeCard({
                 icon={<Network size={13} strokeWidth={2} />}
                 label="TCP 连接"
                 value={node.connectionsTcp.toLocaleString()}
-                color="var(--progress-network)"
+                color="var(--text-primary)"
               />
               <FooterStat
                 icon={<Network size={13} strokeWidth={2} />}
                 label="UDP 连接"
                 value={node.connectionsUdp.toLocaleString()}
-                color="var(--progress-network)"
+                color="var(--text-primary)"
               />
             </div>
           )}
@@ -524,7 +529,8 @@ function NodeTrafficSection({
         live={isOnline}
         active={node.netUp > 0}
         redrawKey={redrawKey}
-        color={metricColors.trafficUp}
+        dotColor={speedRateColor(upRate.unit, metricColors)}
+        valueColor={speedRateTextColor(upRate.unit, metricColors)}
         icon={<ArrowUp size={15} strokeWidth={2.4} />}
       />
       <TrafficStat
@@ -536,7 +542,8 @@ function NodeTrafficSection({
         live={isOnline}
         active={node.netDown > 0}
         redrawKey={redrawKey}
-        color={metricColors.trafficDown}
+        dotColor={speedRateColor(downRate.unit, metricColors)}
+        valueColor={speedRateTextColor(downRate.unit, metricColors)}
         icon={<ArrowDown size={15} strokeWidth={2.4} />}
       />
     </div>
@@ -579,26 +586,39 @@ const NodeTrafficQuota = memo(function NodeTrafficQuota({
   remainingLabel,
   detail,
   typeLabel,
+  cycleCompactText,
+  cycleSummary,
   segmentColors,
 }: {
   litCount: number;
   remainingLabel: string;
   detail: string;
   typeLabel: string;
+  cycleCompactText?: string | null;
+  cycleSummary?: string | null;
   segmentColors?: string[];
 }) {
   const colors = segmentColors ?? TRAFFIC_QUOTA_SEGMENT_COLORS;
+  const quotaTitle = [
+    `流量 · ${typeLabel}`,
+    `剩余 ${remainingLabel}`,
+    cycleSummary,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div
       className="card-metric-section traffic-quota"
-      title={`流量阈值 · ${typeLabel}`}
+      title={quotaTitle}
     >
       <div className="traffic-quota-head">
         <span className="traffic-quota-label">
           <Database size={13} strokeWidth={2} />
-          <span>剩余流量</span>
-          <strong className="traffic-quota-remain">{remainingLabel}</strong>
+          <span>流量</span>
+          {cycleCompactText && (
+            <span className="traffic-quota-cycle">{cycleCompactText}</span>
+          )}
         </span>
         <span className="traffic-quota-usage">{detail}</span>
       </div>
@@ -891,7 +911,7 @@ function NodeCardFooter({
           label="在线"
           value={uptime.value}
           unit={uptime.unit}
-          color={useThemeSettings().metricColors.cpu}
+          color="var(--card-tone-accent)"
         />
         <FooterStat
           icon={<Calendar size={13} strokeWidth={2} />}
@@ -934,7 +954,8 @@ function TrafficStat({
   live,
   active,
   redrawKey,
-  color,
+  dotColor,
+  valueColor,
   icon,
 }: {
   direction: "下行" | "上行";
@@ -945,25 +966,25 @@ function TrafficStat({
   live: boolean;
   active: boolean;
   redrawKey: string;
-  color: string;
+  dotColor: string;
+  valueColor: string;
   icon: ReactNode;
 }) {
-  // 按当前速率单位档取热力色:文字/圆点/实时点都随速度量级变色,图标仍用方向色(color)区分上下行。
-  const speedColor = speedRateColor(rate.unit);
+  // 图标与辅助标签保持中性弱化；数值承载克制的低彩度热力墨水，圆点与实时指示点承载原始速率热力色。
   return (
     <div className="traffic-stat">
       <div className="traffic-stat-head">
         <div className="traffic-stat-label">
-          <span style={{ color }}>{icon}</span>
-          <span style={{ color: speedColor }}>{direction}</span>
+          <span className="traffic-stat-icon">{icon}</span>
+          <span>{direction}</span>
         </div>
-        <span className="traffic-stat-value tabular" style={{ color: speedColor }}>
+        <span className="traffic-stat-value tabular" style={{ color: valueColor }}>
           {rate.value}
           <span className="traffic-stat-unit">{rate.unit}</span>
         </span>
       </div>
       <div className="traffic-stat-trend">
-        <TrafficDotStrip samples={samples} color={speedColor} redrawKey={redrawKey} />
+        <TrafficDotStrip samples={samples} color={dotColor} redrawKey={redrawKey} />
         <span
           className="traffic-stat-live"
           data-live={live ? "true" : "false"}
@@ -973,7 +994,7 @@ function TrafficStat({
           <span
             className="traffic-stat-live-dot"
             style={{
-              background: speedColor,
+              background: dotColor,
             }}
           />
           {live && <span>{active ? "实时" : "空闲"}</span>}
@@ -981,7 +1002,7 @@ function TrafficStat({
       </div>
       <div className="traffic-stat-foot">
         <div className="traffic-stat-total-label">
-          <GlobeArrow direction={totalLabel} color={color} />
+          <GlobeArrow direction={totalLabel} />
           <span>{totalLabel}</span>
         </div>
         <span className="tabular">{total}</span>
@@ -1046,19 +1067,16 @@ function TrafficDotStrip({
 
 function GlobeArrow({
   direction,
-  color,
 }: {
   direction: "入站" | "出站";
-  color: string;
 }) {
   const isInbound = direction === "入站";
   return (
     <span
-      className="relative inline-flex items-center justify-center"
+      className="traffic-stat-icon relative inline-flex items-center justify-center"
       style={{
         width: 18,
         height: 18,
-        color,
       }}
       aria-hidden
     >
