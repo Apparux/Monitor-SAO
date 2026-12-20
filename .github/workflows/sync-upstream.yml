@@ -2,8 +2,8 @@ name: Sync Upstream
 
 on:
   schedule:
-    # Daily 22:40 UTC (06:40 CST), staggered after monitor (22:00) and agent (22:20).
-    - cron: "40 22 * * *"
+    # Weekly Monday 06:40 CST (Sunday 22:40 UTC), staggered after monitor (22:00) and agent (22:20).
+    - cron: "40 22 * * 0"
   workflow_dispatch:
     inputs:
       dry_run:
