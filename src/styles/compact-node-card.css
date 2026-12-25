@@ -6,7 +6,7 @@
      布局和绘制——这是生产环境性能分析里的主要开销。`auto <length>` 保留一个占位尺寸让滚动条稳定;
      浏览器在首次渲染后记住每张卡片的真实高度,因此紧凑卡片(高度随计费/流量小块变化)滚动回来时
      不会跳动。该值只是首帧估算,并非沿用大卡片的 438px。 */
-  contain-intrinsic-size: auto 284px;
+  contain-intrinsic-size: auto 316px;
   display: flex;
   min-height: 0;
   flex-direction: column;
@@ -168,7 +168,7 @@
 .compact-node-vitals {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 16px;
+  gap: 11px 16px;
   border-top: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
   padding-top: 10px;
 }
@@ -239,6 +239,18 @@
     transparent calc((100% + 2px) / 18 - 2px),
     transparent calc((100% + 2px) / 18)
   );
+}
+
+.compact-node-gauge-sub {
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-weight: 560;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 大卡 canvas 的每一段都有 2px 轻倒角。小卡继续用单元素遮罩以保留滚动性能，

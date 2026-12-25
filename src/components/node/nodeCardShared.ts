@@ -2,7 +2,123 @@
 
 import { formatUptimeDays, trimFixed } from "@/utils/format";
 import { latencyHeatColor, lossHeatColor } from "@/utils/metricTone";
+import { sanitizeNodeMemType } from "@/types/monitor";
 import type { PingOverviewBucket } from "@/types/komari";
+
+const KIB = 1024;
+const MIB = 1024 * KIB;
+const GIB = 1024 * MIB;
+const TIB = 1024 * GIB;
+const SUB_GIB_TIERS = [128, 256, 384, 512, 768] as const;
+
+/**
+ * 精简探针上报或手动填写的 CPU 型号文案，剔除商标符号、主频尾缀与冗余词：
+ * - "AMD EPYC 7K62 48-Core Processor" -> "EPYC 7K62"
+ * - "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz" -> "Xeon Platinum 8375C"
+ * - "unknown" / 空值 -> ""
+ */
+export function formatShortCpuModel(rawCpuName?: string | null): string {
+  if (!rawCpuName) return "";
+  let cleaned = rawCpuName
+    .replace(/\((?:R|TM|C)\)/gi, "")
+    .replace(/[®™©]/g, "")
+    .replace(/\s*@\s*\d+(?:\.\d+)?\s*[GM]Hz\b.*$/i, "")
+    .replace(/\s+with\s+.*$/i, "")
+    .replace(/\b\d+(?:st|nd|rd|th)\s+Gen\b/gi, "")
+    .replace(/\b\d+-Core\b/gi, "")
+    .replace(
+      /\b(?:Dual|Quad|Six|Eight|Twelve|Sixteen|Twenty-Four|Thirty-Two|Forty-Eight|Sixty-Four)-Core\b/gi,
+      "",
+    )
+    .replace(/\bversion\s+\d[\w.+:-]*/gi, "")
+    .replace(/\b(?:CPU|Processor)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  cleaned = cleaned
+    .replace(/^AMD\s+(?=(?:EPYC|Ryzen|Threadripper|Opteron|Athlon|Phenom|FX)\b)/i, "")
+    .replace(/^Intel\s+(?=(?:Xeon|Core|Celeron|Pentium|Atom)\b)/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned || /^(?:unknown|none|null|n\/a|-|—)$/i.test(cleaned)) {
+    return "";
+  }
+  return cleaned;
+}
+
+/**
+ * 组合 CPU 核数与精简型号：
+ * - compact=true（紧凑卡片）："1核 · EPYC 7K62" / "1核" / "EPYC 7K62" / "—"
+ * - compact=false（标准大卡）："8 核 · EPYC 7763" / "8 核" / "0 核"
+ */
+export function formatCpuSpecLabel(
+  cores?: number | null,
+  cpuName?: string | null,
+  compact = true,
+): string {
+  const coreCount =
+    typeof cores === "number" && Number.isFinite(cores) && cores > 0
+      ? Math.trunc(cores)
+      : 0;
+  const coreLabel =
+    coreCount > 0 ? (compact ? `${coreCount}核` : `${coreCount} 核`) : "";
+  const model = formatShortCpuModel(cpuName);
+
+  if (coreLabel && model) return `${coreLabel} · ${model}`;
+  if (coreLabel) return coreLabel;
+  if (model) return model;
+  return compact ? "—" : "0 核";
+}
+
+/**
+ * 将内存/磁盘总字节数格式化为商家标称风格的极简容量（如 "1G"、"512M"、"15G"、"1.9T"）。
+ * Linux 内核保留内存与文件系统元数据会使 1G 机器上报 ~0.95 GiB、15G 磁盘上报 ~14.6 GiB，
+ * 按整数档位归并后能与实际购买规格对齐。
+ */
+export function formatCompactCapacity(bytes?: number | null): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes >= 0.95 * TIB) {
+    const tib = bytes / TIB;
+    return tib >= 10 ? `${Math.round(tib)}T` : `${trimFixed(tib, 1)}T`;
+  }
+  const gib = bytes / GIB;
+  if (gib >= 0.88) {
+    if (gib < 2 && Math.abs(gib - 1.5) <= 0.12) {
+      return "1.5G";
+    }
+    return `${Math.max(1, Math.round(gib))}G`;
+  }
+  const mib = bytes / MIB;
+  if (mib >= 1) {
+    for (const tier of SUB_GIB_TIERS) {
+      if (Math.abs(mib - tier) / tier <= 0.08) {
+        return `${tier}M`;
+      }
+    }
+    return `${Math.round(mib)}M`;
+  }
+  return `${Math.max(1, Math.round(bytes / KIB))}K`;
+}
+
+/**
+ * 组合紧凑卡片的内存容量与代数规格（如 "1G DDR4"；未填代数时为 "1G"）。
+ * 若后台手动填写的 memType 已自带容量前缀（如 "1G DDR4"），直接原样使用避免重复。
+ */
+export function formatCompactMemorySpec(
+  ramTotal?: number | null,
+  memType?: string | null,
+): string {
+  const cap = formatCompactCapacity(ramTotal);
+  const spec = sanitizeNodeMemType(memType);
+  if (spec && /^\d+(?:\.\d+)?\s*[KMGTP]B?\b/i.test(spec)) {
+    return spec;
+  }
+  if (cap && spec) return `${cap} ${spec}`;
+  if (cap) return cap;
+  if (spec) return spec;
+  return "—";
+}
 
 /** 卡片标签行的完整 tag 列表 tooltip(几种卡片布局共用同一文案)。 */
 export function joinTagTitle(tags: { label: string }[]) {

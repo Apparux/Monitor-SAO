@@ -36,11 +36,13 @@ import { QualityBars } from "./QualityBars";
 import { CanvasStrip, mixSrgbTowardWhite, safeCanvasColor } from "./CanvasStrip";
 import { NodeTodayTrafficPopover } from "./NodeTodayTrafficPopover";
 import {
+  formatCpuSpecLabel,
   joinTagTitle,
   nodeDetailLinkLabels,
   pingEmptyLabels,
   TRAFFIC_SLIVER_RATIO,
 } from "./nodeCardShared";
+import { sanitizeNodeMemType } from "@/types/monitor";
 import { IpStackBadges } from "./IpStackBadges";
 import { NodeRouteBar } from "./NodeRouteBar";
 import { NodeTriNetDetails } from "./NodeTriNetDetails";
@@ -137,6 +139,7 @@ export const NodeCard = memo(function NodeCard({
     uptime,
     renewalPrice,
     bandwidth,
+    memType,
     loadFraction,
     upRate,
     downRate,
@@ -215,6 +218,7 @@ export const NodeCard = memo(function NodeCard({
             <div className="server-card-stack">
               <NodeMetricSection
                 node={node}
+                memType={memType}
                 loadFraction={loadFraction}
                 redrawKey={redrawKey}
               />
@@ -325,6 +329,7 @@ export const NodeCard = memo(function NodeCard({
         <div className="server-card-stack">
           <NodeMetricSection
             node={node}
+            memType={memType}
             loadFraction={loadFraction}
             redrawKey={redrawKey}
           />
@@ -450,14 +455,23 @@ function NodeCardHeader({
 
 function NodeMetricSection({
   node,
+  memType,
   loadFraction,
   redrawKey,
 }: {
   node: NodeCardNode;
+  memType?: string | null;
   loadFraction: number;
   redrawKey: string;
 }) {
   const { metricColors } = useThemeSettings();
+  const ramTotal = node.ramTotal || node.mem_total;
+  const diskTotal = node.diskTotal || node.disk_total;
+  const resolvedMemType = sanitizeNodeMemType(memType ?? node.mem_type);
+  const ramDetail = resolvedMemType
+    ? `${formatBytes(node.ramUsed)} / ${formatBytes(ramTotal)} · ${resolvedMemType}`
+    : `${formatBytes(node.ramUsed)} / ${formatBytes(ramTotal)}`;
+
   return (
     <div className="card-metric-section server-metric-grid">
       <MetricBar
@@ -465,7 +479,7 @@ function NodeMetricSection({
         label="CPU"
         valueText={node.cpuPct.toFixed(2)}
         unit="%"
-        detailText={`${node.cpu_cores || 0} 核`}
+        detailText={formatCpuSpecLabel(node.cpu_cores, node.cpu_name, false)}
         fraction={node.cpuPct / 100}
         redrawKey={redrawKey}
         paint={metricColors.cpu}
@@ -475,7 +489,7 @@ function NodeMetricSection({
         label="内存"
         valueText={node.ramPct.toFixed(2)}
         unit="%"
-        detailText={`${formatBytes(node.ramUsed)} / ${formatBytes(node.ramTotal)}`}
+        detailText={ramDetail}
         fraction={node.ramPct / 100}
         redrawKey={redrawKey}
         paint={metricColors.memory}
@@ -485,7 +499,7 @@ function NodeMetricSection({
         label="磁盘"
         valueText={node.diskPct.toFixed(1)}
         unit="%"
-        detailText={`${formatBytes(node.diskUsed)} / ${formatBytes(node.diskTotal)}`}
+        detailText={`${formatBytes(node.diskUsed)} / ${formatBytes(diskTotal)}`}
         fraction={node.diskPct / 100}
         redrawKey={redrawKey}
         paint={metricColors.disk}

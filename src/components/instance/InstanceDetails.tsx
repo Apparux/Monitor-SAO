@@ -1,7 +1,8 @@
 import { useEffect, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { useNodeMeta, useNodeMetrics } from "@/hooks/useNode";
-import { sanitizeNodeBandwidth } from "@/types/monitor";
+import { sanitizeNodeBandwidth, sanitizeNodeMemType } from "@/types/monitor";
+import { formatShortCpuModel } from "@/components/node/nodeCardShared";
 import { useMinuteClock } from "@/hooks/useClock";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { useTodayTrafficStats } from "@/hooks/useTodayTrafficStats";
@@ -76,6 +77,10 @@ export function InstanceDetails({
   const trimmedName = meta.name?.trim();
   const panelTitle = trimmedName ? `${trimmedName} 信息` : "实例信息";
   const bandwidth = sanitizeNodeBandwidth(meta.bandwidth);
+  const memType = sanitizeNodeMemType(meta.mem_type);
+  const shortCpu = formatShortCpuModel(meta.cpu_name);
+  const cpuModelLabel = shortCpu || meta.cpu_name?.trim() || "—";
+  const ramTotal = metrics.ramTotal || meta.mem_total;
   const nodeTags = themeSettings.showNodeTags ? (meta.node_tags ?? []) : [];
   const showV4 = themeSettings.showIpStack && (meta.has_ipv4 ?? Boolean(meta.ipv4));
   const showV6 = themeSettings.showIpStack && (meta.has_ipv6 ?? Boolean(meta.ipv6));
@@ -125,7 +130,11 @@ export function InstanceDetails({
           ) : null}
           <InfoRow
             label="CPU"
-            value={`${meta.cpu_name || "—"}${meta.cpu_cores > 0 ? ` (x${meta.cpu_cores})` : ""}`}
+            value={
+              <span title={meta.cpu_name?.trim() || undefined}>
+                {`${cpuModelLabel}${meta.cpu_cores > 0 ? ` (x${meta.cpu_cores})` : ""}`}
+              </span>
+            }
           />
           <InfoRow label="架构" value={meta.arch || "—"} />
           <InfoRow label="虚拟化" value={meta.virtualization || "—"} />
@@ -135,7 +144,14 @@ export function InstanceDetails({
 
         <div className="instance-info-group">
           <div className="instance-info-group-title">资源</div>
-          <InfoRow label="内存" value={`${formatBytes(metrics.ramUsed)} / ${formatBytes(metrics.ramTotal)}`} />
+          <InfoRow
+            label="内存"
+            value={
+              memType
+                ? `${formatBytes(metrics.ramUsed)} / ${formatBytes(ramTotal)} · ${memType}`
+                : `${formatBytes(metrics.ramUsed)} / ${formatBytes(ramTotal)}`
+            }
+          />
           <InfoRow
             label="Swap"
             value={

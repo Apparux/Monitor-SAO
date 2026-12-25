@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { PingOverviewBucket } from "@/types/komari";
 import {
   formatCompactBillingCycle,
+  formatCompactCapacity,
   formatCompactExpire,
+  formatCompactMemorySpec,
+  formatCpuSpecLabel,
+  formatShortCpuModel,
   healthBarInteractionModel,
   healthBarSlotModel,
 } from "@/components/node/nodeCardShared";
@@ -115,5 +119,57 @@ describe("formatCompactBillingCycle", () => {
     expect(formatCompactBillingCycle("")).toBe("年付");
     expect(formatCompactBillingCycle(null)).toBe("年付");
     expect(formatCompactBillingCycle(undefined)).toBe("年付");
+  });
+});
+
+describe("CPU and memory hardware formatting", () => {
+  it("cleans noisy /proc/cpuinfo model strings while keeping concise model names intact", () => {
+    expect(formatShortCpuModel("AMD EPYC 7K62 48-Core Processor")).toBe("EPYC 7K62");
+    expect(formatShortCpuModel("AMD Ryzen 9 7950X 16-Core Processor")).toBe("Ryzen 9 7950X");
+    expect(formatShortCpuModel("AMD Ryzen 7 5800H with Radeon Graphics")).toBe("Ryzen 7 5800H");
+    expect(formatShortCpuModel("Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz")).toBe(
+      "Xeon Platinum 8375C",
+    );
+    expect(formatShortCpuModel("Intel(R) Xeon(R) CPU E5-2680 v4 @ 2.40GHz")).toBe(
+      "Xeon E5-2680 v4",
+    );
+    expect(formatShortCpuModel("13th Gen Intel(R) Core(TM) i9-13900K")).toBe("Core i9-13900K");
+    expect(formatShortCpuModel("Intel(R) N100")).toBe("Intel N100");
+    expect(formatShortCpuModel("QEMU Virtual CPU version 2.5+")).toBe("QEMU Virtual");
+    expect(formatShortCpuModel("Ampere Altra")).toBe("Ampere Altra");
+    expect(formatShortCpuModel("unknown")).toBe("");
+    expect(formatShortCpuModel("")).toBe("");
+  });
+
+  it("formats compact and standard CPU core + model labels", () => {
+    expect(formatCpuSpecLabel(1, "AMD EPYC 7K62 48-Core Processor", true)).toBe(
+      "1核 · EPYC 7K62",
+    );
+    expect(formatCpuSpecLabel(8, "AMD EPYC 7763 64-Core Processor", false)).toBe(
+      "8 核 · EPYC 7763",
+    );
+    expect(formatCpuSpecLabel(2, "unknown", true)).toBe("2核");
+    expect(formatCpuSpecLabel(0, "EPYC 7K62", true)).toBe("EPYC 7K62");
+    expect(formatCpuSpecLabel(0, "", true)).toBe("—");
+    expect(formatCpuSpecLabel(0, "", false)).toBe("0 核");
+  });
+
+  it("formats compact capacities and memory specs matching marketed VPS tiers", () => {
+    const MIB = 1024 ** 2;
+    const GIB = 1024 ** 3;
+    const TIB = 1024 ** 4;
+
+    // 968 MiB reported by /proc/meminfo on a 1G KVM VPS -> 1G
+    expect(formatCompactCapacity(968 * MIB)).toBe("1G");
+    expect(formatCompactMemorySpec(968 * MIB, "DDR4")).toBe("1G DDR4");
+    // 490 MiB reported on a 512M VPS -> 512M
+    expect(formatCompactMemorySpec(490 * MIB, "DDR4")).toBe("512M DDR4");
+    // 14.6 GiB reported by statvfs on a 15G disk -> 15G
+    expect(formatCompactCapacity(14.6 * GIB)).toBe("15G");
+    expect(formatCompactCapacity(1.5 * GIB)).toBe("1.5G");
+    expect(formatCompactCapacity(1.88 * TIB)).toBe("1.9T");
+    // Unset memType shows capacity only; pre-prefixed memType avoids duplication
+    expect(formatCompactMemorySpec(2 * GIB, null)).toBe("2G");
+    expect(formatCompactMemorySpec(1 * GIB, "1G DDR4")).toBe("1G DDR4");
   });
 });

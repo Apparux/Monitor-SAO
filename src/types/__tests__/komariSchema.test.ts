@@ -249,6 +249,38 @@ describe("Komari schemas", () => {
     expect(NodeInfoSchema.parse({ uuid: "bw-4" }).bandwidth).toBeNull();
   });
 
+  it("sanitizes optional mem_type (with mem_spec/ram_type aliases) across MonitorNode and NodeInfoSchema", () => {
+    const safeNodes = safeMonitorNodes([
+      { id: 41, name: "DDR4", mem_type: " DDR4 ", sort: 1 },
+      { id: 42, name: "AliasSpec", mem_spec: " DDR5 ECC ", sort: 2 },
+      { id: 43, name: "AliasRam", ram_type: "LPDDR5", sort: 3 },
+      { id: 44, name: "Empty", mem_type: "   ", sort: 4 },
+      { id: 45, name: "Missing", sort: 5 },
+      { id: 46, name: "Invalid", mem_type: 4, sort: 6 },
+    ]);
+
+    expect(safeNodes.map((node) => node.mem_type)).toEqual([
+      "DDR4",
+      "DDR5 ECC",
+      "LPDDR5",
+      null,
+      null,
+      null,
+    ]);
+    expect(safeNodes.map((node) => convertMonitorNodeToInfo(node).mem_type)).toEqual([
+      "DDR4",
+      "DDR5 ECC",
+      "LPDDR5",
+      null,
+      null,
+      null,
+    ]);
+
+    expect(NodeInfoSchema.parse({ uuid: "m-1", mem_type: " DDR4 " }).mem_type).toBe("DDR4");
+    expect(NodeInfoSchema.parse({ uuid: "m-2", mem_type: "" }).mem_type).toBeNull();
+    expect(NodeInfoSchema.parse({ uuid: "m-3" }).mem_type).toBeNull();
+  });
+
   it("maps traffic_reset_day and month_start from MonitorNode cleanly", () => {
     const [validNode, invalidNode] = safeMonitorNodes([
       { id: 25, name: "Monthly", traffic_reset_day: 15, month_start: "2026-12-15", sort: 1 },

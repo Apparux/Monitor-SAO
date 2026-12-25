@@ -47,6 +47,7 @@ export interface MonitorNode {
   cpu_name?: string;
   cpu_cores?: number;
   mem_total?: number;
+  mem_type?: string | null;
   swap_total?: number;
   disk_total?: number;
   agent_version?: string;
@@ -151,6 +152,13 @@ export function sanitizeNodeBandwidth(raw: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+/** 清洗节点内存规格文案（如 DDR4、DDR5）：仅保留非空裁剪字符串，空值统一归为 null */
+export function sanitizeNodeMemType(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 /** 检查并防御性修复畸形或缺失的 metrics 数据，防止单节点异常引发全屏报错 */
 export function safeMonitorNodes(raw: unknown): MonitorNode[] {
   if (!raw) return [];
@@ -183,12 +191,16 @@ export function safeMonitorNodes(raw: unknown): MonitorNode[] {
           ? rawNodeObj.region
           : "";
     const safeBandwidth = sanitizeNodeBandwidth(rawNodeObj.bandwidth);
+    const safeMemType = sanitizeNodeMemType(
+      rawNodeObj.mem_type ?? rawNodeObj.mem_spec ?? rawNodeObj.ram_type,
+    );
     const node = {
       ...(item as MonitorNode),
       id: safeId as number,
       country: safeCountry,
       group: safeGroup,
       bandwidth: safeBandwidth,
+      mem_type: safeMemType,
     };
 
     const m = node.metrics as Record<string, unknown> | null | undefined;
@@ -382,6 +394,7 @@ export function convertMonitorNodeToInfo(node: MonitorNode): NodeInfo {
   const hasIpv4 = typeof node.has_ipv4 === "boolean" ? node.has_ipv4 : Boolean(ipv4);
   const hasIpv6 = typeof node.has_ipv6 === "boolean" ? node.has_ipv6 : Boolean(ipv6);
   const bandwidth = sanitizeNodeBandwidth(node.bandwidth);
+  const memType = sanitizeNodeMemType(node.mem_type);
   const route = sanitizeNodeRoute(node.route);
 
   return {
@@ -398,6 +411,7 @@ export function convertMonitorNodeToInfo(node: MonitorNode): NodeInfo {
     kernel_version: node.kernel || "",
     gpu_name: "",
     mem_total: memTotal,
+    mem_type: memType,
     swap_total: swapTotal,
     disk_total: diskTotal,
     weight: node.sort ?? 0,

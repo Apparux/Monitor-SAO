@@ -94,6 +94,7 @@ function createBaseMeta(overrides: Partial<NodeInfo> = {}): NodeInfo {
     kernel_version: "6.12",
     gpu_name: "",
     mem_total: 2 * 1024 ** 3,
+    mem_type: null,
     swap_total: 0,
     disk_total: 40 * 1024 ** 3,
     weight: 0,
@@ -335,5 +336,57 @@ describe("InstanceDetails bandwidth display", () => {
       const withoutBwHtml = renderWithProviders(<InstanceDetails uuid="node-1" />);
       expect(withoutBwHtml).not.toContain('<span class="instance-info-label">带宽</span>');
     }
+  });
+});
+
+describe("CompactNodeCard & InstanceDetails hardware info display", () => {
+  it("renders CPU cores+model, RAM capacity+type, disk capacity, and load5/load15 under CompactNodeCard gauges", () => {
+    const base = createBaseModel();
+    for (const serverCardTemplate of ["layered", "classic"] as const) {
+      mockThemeSettings = {
+        ...DEFAULT_THEME_SETTINGS,
+        serverCardTemplate,
+        isReady: true,
+      };
+      mockModel = createBaseModel({
+        memType: "DDR4",
+        node: {
+          ...base.node,
+          cpu_cores: 1,
+          cpu_name: "AMD EPYC 7K62 48-Core Processor",
+          ramTotal: 980 * 1024 ** 2,
+          mem_total: 980 * 1024 ** 2,
+          mem_type: "DDR4",
+          diskTotal: 14.6 * 1024 ** 3,
+          disk_total: 14.6 * 1024 ** 3,
+          load1: 0,
+          load5: 0,
+          load15: 0,
+        },
+      });
+
+      const html = renderWithProviders(<CompactNodeCard uuid="node-1" />);
+      expect(html).toContain('<div class="compact-node-gauge-sub" title="1核 · EPYC 7K62">1核 · EPYC 7K62</div>');
+      expect(html).toContain('<div class="compact-node-gauge-sub" title="1G DDR4">1G DDR4</div>');
+      expect(html).toContain('<div class="compact-node-gauge-sub" title="15G">15G</div>');
+      expect(html).toContain('<div class="compact-node-gauge-sub" title="0.00 / 0.00">0.00 / 0.00</div>');
+    }
+  });
+
+  it("renders cleaned CPU model and memory type in InstanceDetails", () => {
+    mockThemeSettings = { ...DEFAULT_THEME_SETTINGS, isReady: true };
+    mockMetrics = createBaseMetrics({
+      ramUsed: 512 * 1024 ** 2,
+      ramTotal: 1024 ** 3,
+    });
+    mockMeta = createBaseMeta({
+      cpu_cores: 1,
+      cpu_name: "AMD EPYC 7K62 48-Core Processor",
+      mem_type: " DDR4 ",
+    });
+
+    const html = renderWithProviders(<InstanceDetails uuid="node-1" />);
+    expect(html).toContain("EPYC 7K62 (x1)");
+    expect(html).toContain("512 MB / 1.00 GB · DDR4");
   });
 });

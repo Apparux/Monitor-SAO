@@ -31,9 +31,12 @@ import { resolveTouchBucketIndex, TOUCH_BUCKET_HOLD_MS } from "./touchBucketPick
 import { MultiPingStatus } from "./MultiPingStatus";
 import {
   formatCompactBillingCycle,
+  formatCompactCapacity,
   formatCompactExpire,
+  formatCompactMemorySpec,
   formatCompactPercent,
   formatCompactUptime,
+  formatCpuSpecLabel,
   healthBarSlotModel,
   joinTagTitle,
   nodeDetailLinkLabels,
@@ -71,6 +74,7 @@ function CompactGauge({
   icon,
   label,
   value,
+  subtext,
   detail,
   color,
   fraction,
@@ -78,6 +82,7 @@ function CompactGauge({
   icon: ReactNode;
   label: string;
   value: string;
+  subtext?: string;
   detail?: string;
   color: string;
   fraction: number;
@@ -89,12 +94,15 @@ function CompactGauge({
     "--compact-gauge-color": color,
     "--compact-gauge-fill": `${clamp01(fraction) * 100}%`,
   } as CSSProperties;
+  const tooltipParts = [`${label} ${value}`, subtext, detail].filter(
+    (part, index, list): part is string => Boolean(part) && list.indexOf(part) === index,
+  );
 
   return (
     <div
       className="compact-node-gauge"
       style={style}
-      title={detail ? `${label} ${value} · ${detail}` : `${label} ${value}`}
+      title={tooltipParts.join(" · ")}
     >
       <div className="compact-node-gauge-head">
         <span className="compact-node-gauge-label">
@@ -104,6 +112,11 @@ function CompactGauge({
         <strong className="tabular">{value}</strong>
       </div>
       <div className="compact-node-gauge-track" aria-hidden />
+      {subtext && (
+        <div className="compact-node-gauge-sub" title={subtext}>
+          {subtext}
+        </div>
+      )}
     </div>
   );
 }
@@ -478,18 +491,28 @@ function buildCompactLeadingBadges({
 function CompactNodeVitals({
   node,
   loadFraction,
+  memType,
 }: {
   node: CompactNode;
   loadFraction: number;
+  memType?: string | null;
 }) {
   const { metricColors } = useThemeSettings();
+  const ramTotal = node.ramTotal || node.mem_total;
+  const diskTotal = node.diskTotal || node.disk_total;
+  const cpuSubtext = formatCpuSpecLabel(node.cpu_cores, node.cpu_name, true);
+  const memSubtext = formatCompactMemorySpec(ramTotal, memType ?? node.mem_type);
+  const diskSubtext = formatCompactCapacity(diskTotal) || "—";
+  const loadSubtext = `${node.load5.toFixed(2)} / ${node.load15.toFixed(2)}`;
+
   return (
     <div className="compact-node-vitals">
       <CompactGauge
         icon={<Cpu size={12} />}
         label="CPU"
         value={formatCompactPercent(node.cpuPct)}
-        detail={`${node.cpu_cores || 0} 核`}
+        subtext={cpuSubtext}
+        detail={node.cpu_name?.trim() || undefined}
         fraction={node.cpuPct / 100}
         color={metricColors.cpu}
       />
@@ -497,7 +520,8 @@ function CompactNodeVitals({
         icon={<MemoryStick size={12} />}
         label="内存"
         value={formatCompactPercent(node.ramPct)}
-        detail={`${formatBytes(node.ramUsed)} / ${formatBytes(node.ramTotal)}`}
+        subtext={memSubtext}
+        detail={`${formatBytes(node.ramUsed)} / ${formatBytes(ramTotal)}`}
         fraction={node.ramPct / 100}
         color={metricColors.memory}
       />
@@ -505,7 +529,8 @@ function CompactNodeVitals({
         icon={<HardDrive size={12} />}
         label="磁盘"
         value={formatCompactPercent(node.diskPct)}
-        detail={`${formatBytes(node.diskUsed)} / ${formatBytes(node.diskTotal)}`}
+        subtext={diskSubtext}
+        detail={`${formatBytes(node.diskUsed)} / ${formatBytes(diskTotal)}`}
         fraction={node.diskPct / 100}
         color={metricColors.disk}
       />
@@ -513,7 +538,7 @@ function CompactNodeVitals({
         icon={<Gauge size={12} />}
         label="负载"
         value={node.load1.toFixed(2)}
-        detail={`${node.load5.toFixed(2)} / ${node.load15.toFixed(2)}`}
+        subtext={loadSubtext}
         fraction={loadFraction}
         color={metricColors.load}
       />
@@ -807,6 +832,7 @@ export const CompactNodeCard = memo(function CompactNodeCard({
     subtitle,
     compactRenewalPrice,
     bandwidth,
+    memType,
     isPriceVisible,
     expire,
     expireColor,
@@ -869,7 +895,7 @@ export const CompactNodeCard = memo(function CompactNodeCard({
             leading={leadingBadges}
             density="compact"
           />
-          <CompactNodeVitals node={node} loadFraction={loadFraction} />
+          <CompactNodeVitals node={node} loadFraction={loadFraction} memType={memType} />
           <CompactNodeInfoStrip
             node={node}
             trafficTrend={trafficTrend}

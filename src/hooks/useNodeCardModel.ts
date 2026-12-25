@@ -12,7 +12,7 @@ import {
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { usePriceVisibility } from "@/hooks/usePriceVisibility";
 import type { HomepagePingDisplayLine, HomepagePingLine } from "@/types/komari";
-import { sanitizeNodeBandwidth } from "@/types/monitor";
+import { sanitizeNodeBandwidth, sanitizeNodeMemType } from "@/types/monitor";
 import { formatCompactRenewalPrice, formatRenewalPrice } from "@/utils/billing";
 import { getExpireTextColor } from "@/utils/expireStatus";
 import {
@@ -193,6 +193,7 @@ export function useNodeCardModel(
       hasIpv4: meta.has_ipv4 ?? Boolean(meta.ipv4),
       hasIpv6: meta.has_ipv6 ?? Boolean(meta.ipv6),
       bandwidth: sanitizeNodeBandwidth(meta.bandwidth),
+      memType: sanitizeNodeMemType(meta.mem_type),
       route: meta.route ?? null,
       subtitle: joinDisplayParts(subtitleParts),
       expire: formatExpireDays(meta.expired_at, now, meta.expires_in),

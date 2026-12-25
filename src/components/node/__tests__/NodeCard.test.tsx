@@ -33,7 +33,9 @@ vi.mock("@/hooks/useNodeCardModel", () => ({
 }));
 
 vi.mock("@/components/node/MetricBar", () => ({
-  MetricBar: ({ label }: { label: string }) => <div data-testid={`metric-${label}`} />,
+  MetricBar: ({ label, detailText }: { label: string; detailText?: string }) => (
+    <div data-testid={`metric-${label}`} data-detail={detailText ?? ""} />
+  ),
 }));
 
 vi.mock("@/components/node/LatencyBars", () => ({
@@ -411,6 +413,29 @@ describe("NodeCard bandwidth pill display", () => {
       );
       expect(priceOnlyHtml).toContain('class="dstatus-price-chip"');
       expect(priceOnlyHtml).not.toContain("dstatus-bandwidth-chip");
+    }
+  });
+});
+
+describe("NodeCard CPU model and memory spec display", () => {
+  it("renders cleaned CPU model and memory spec in MetricBar detailText across templates", () => {
+    const base = createBaseModel();
+    for (const serverCardTemplate of ["layered", "classic"] as const) {
+      const html = renderNodeCard(
+        { serverCardTemplate },
+        {
+          memType: "DDR4",
+          node: {
+            ...base.node,
+            cpu_cores: 1,
+            cpu_name: "AMD EPYC 7K62 48-Core Processor",
+            mem_type: "DDR4",
+          },
+        },
+      );
+
+      expect(html).toContain('data-testid="metric-CPU" data-detail="1 核 · EPYC 7K62"');
+      expect(html).toContain('data-testid="metric-内存" data-detail="512 MB / 1.00 GB · DDR4"');
     }
   });
 });

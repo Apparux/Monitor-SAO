@@ -96,6 +96,14 @@ export const NodeInfoSchema = z
     kernel_version: looseString.default(""),
     gpu_name: looseString.default(""),
     mem_total: looseNumber.default(0),
+    mem_type: z
+      .unknown()
+      .transform((v) => {
+        if (typeof v !== "string") return null;
+        const trimmed = v.trim();
+        return trimmed.length > 0 ? trimmed : null;
+      })
+      .default(null),
     swap_total: looseNumber.default(0),
     disk_total: looseNumber.default(0),
     weight: looseNumber.default(0),
